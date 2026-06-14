@@ -15,8 +15,13 @@ Reverse-chronological record of what has been done. Newest first.
 - Verified: 10/10 unit tests (parse + db); live storage path against the broker
   (synthetic spike + real background message both stored, on_spike fired); Docker
   image builds (arm64) and the container connects to the broker.
-- **Pending external**: Telegram token/chat id to test the notify+classify
-  round-trip, then deploy on the Pi.
+- **Verified live**: full notify+classify round-trip — injected spike stored,
+  Telegram notification delivered to phone, tapped a category, classification
+  ('horn', source telegram + timestamp) written back to the spike row.
+- Fixed a Telegram long-poll bug: HTTP read timeout (15s) was shorter than the
+  getUpdates long-poll wait (25s), causing a spurious timeout every idle poll.
+  Read timeout now = poll timeout + 10s.
+- **Pending**: deploy the container on the Pi; DB backup; mosquitto persistence.
 
 ## 2026-06-14 — Phase 2 (MQTT + remote config) implemented, awaiting creds
 

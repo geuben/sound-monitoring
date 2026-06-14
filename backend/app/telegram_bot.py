@@ -31,6 +31,7 @@ class TelegramBot:
         self._per_row = max(1, buttons_per_row)
         self._handler: Optional[ClassifyHandler] = None
         self._offset = 0
+        self._poll_timeout = 25  # server-side long-poll wait
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -62,8 +63,8 @@ class TelegramBot:
         except requests.RequestException as e:
             log.warning("telegram sendMessage failed: %s", e)
 
-    def _post(self, method: str, payload: dict) -> dict:
-        r = requests.post(f"{self._base}/{method}", json=payload, timeout=15)
+    def _post(self, method: str, payload: dict, timeout: float = 15) -> dict:
+        r = requests.post(f"{self._base}/{method}", json=payload, timeout=timeout)
         r.raise_for_status()
         return r.json()
 
@@ -83,9 +84,9 @@ class TelegramBot:
             try:
                 resp = self._post("getUpdates", {
                     "offset": self._offset,
-                    "timeout": 25,
+                    "timeout": self._poll_timeout,
                     "allowed_updates": ["callback_query"],
-                })
+                }, timeout=self._poll_timeout + 10)
                 for upd in resp.get("result", []):
                     self._offset = upd["update_id"] + 1
                     self._handle_update(upd)

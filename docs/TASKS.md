@@ -58,8 +58,8 @@ node is mounted in its real outdoor roadside position, re-do these in situ:
 - [x] Telegram tap-to-classify (inline buttons → write classification back)
 - [x] Dockerized (compose) for the Pi; persistent QoS-1 MQTT session
 - [x] Unit tests (parse + db, 10) and live storage path verified against broker
-- [ ] Create Telegram bot; put token/chat id in `backend/.env`; verify a
-      notification + one-tap classify round-trip
+- [x] Telegram bot created; token/chat id in `backend/.env`; notification +
+      one-tap classify round-trip verified live (spike→notify→tap→DB) 2026-06-14
 - [ ] Deploy on the Pi (`docker compose up -d --build`) and confirm ingestion
 - [ ] Set up DB backup (cron copy or Litestream)
 - [ ] Check mosquitto has `persistence true` (survive full broker restart)
