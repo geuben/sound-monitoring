@@ -1,11 +1,17 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 
+#include <string>
+
 #include "config.h"
 #include "secrets.h"
 #include "NodeConfig.h"
 #include "BackgroundLevel.h"
 #include "SpikeDetector.h"
+#include "EnvelopeRecorder.h"
+#include "EnvelopeCodec.h"
+#include "Base64.h"
+#include "EventId.h"
 #include "comms.h"
 #include "storage.h"
 
@@ -35,18 +41,40 @@ static NodeConfig g_cfg = {
     SPIKE_ABSOLUTE_FLOOR_DB,
     SPIKE_HYSTERESIS_DB,
     SPIKE_MIN_DURATION_MS,
+    SPIKE_ARMING_MS,
+    SPIKE_LINGER_MS,
 };
 
+static SpikeConfig spikeConfigFrom(const NodeConfig& c) {
+    return SpikeConfig{c.spikeRelDb, c.spikeFloorDb, c.spikeHystDb, c.spikeMinMs,
+                       c.spikeArmingMs, c.spikeLingerMs};
+}
+
 static BackgroundLevel g_background(g_cfg.emaAlpha, g_cfg.reportMs);
-static SpikeDetector g_spikes(SpikeConfig{
-    g_cfg.spikeRelDb, g_cfg.spikeFloorDb, g_cfg.spikeHystDb, g_cfg.spikeMinMs});
+static SpikeDetector g_spikes(spikeConfigFrom(g_cfg));
+static EnvelopeRecorder g_recorder;
+static EventId g_eidGen;
 static Comms g_comms;
 static uint32_t g_lastSampleMs = 0;
 
+// Tracks a finished event awaiting its post-roll before the completion message
+// (with the envelope) is published (ADR 0011).
+static struct PendingEvent {
+    bool active = false;
+    std::string eid;
+    uint32_t startMs = 0;
+    uint32_t endMs = 0;
+    float peakDb = 0.0f;
+    float baselineDb = 0.0f;
+    uint32_t durationMs = 0;
+} g_pending;
+
+static std::string g_currentEid;   // id of the in-progress event
+static bool g_wasSpiking = false;
+
 // Push the current g_cfg into the live DSP objects.
 static void applyConfigToDsp() {
-    g_spikes.setConfig(SpikeConfig{
-        g_cfg.spikeRelDb, g_cfg.spikeFloorDb, g_cfg.spikeHystDb, g_cfg.spikeMinMs});
+    g_spikes.setConfig(spikeConfigFrom(g_cfg));
     g_background.setConfig(g_cfg.emaAlpha, g_cfg.reportMs);
     // calOffsetDb / adcFullscaleV are read live in adcToDba().
 }
@@ -91,18 +119,55 @@ static void publishBackground(const BackgroundReport& r) {
     g_comms.publish(TOPIC_BACKGROUND, out.c_str(), false, /*queue=*/true);
 }
 
-static void publishSpike(const SpikeEvent& e) {
+// Onset: published once the spike has armed, so the phone buzzes while the event
+// is still ongoing (ADR 0011). Carries the event id that correlates to the later
+// completion message.
+static void publishSpikeOnset(const SpikeEvent& e, const std::string& eid) {
     JsonDocument doc;
     doc["v"] = SCHEMA_VERSION;
     doc["node"] = NODE_ID;
     doc["type"] = "spike";
+    doc["phase"] = "start";
     doc["t_ms"] = millis();
-    doc["peak_db"] = serialized(String(e.peakDb, 1));
+    doc["eid"] = eid.c_str();
     doc["baseline_db"] = serialized(String(e.startBaselineDb, 1));
-    doc["duration_ms"] = e.durationMs;
+    doc["trigger_db"] = serialized(String(e.peakDb, 1));
     String out;
     serializeJson(doc, out);
     g_comms.publish(TOPIC_SPIKE, out.c_str(), false, /*queue=*/true);
+}
+
+// Completion: published after the post-roll, carrying the final peak/duration and
+// the base64 event envelope.
+static void publishSpikeCompletion(const PendingEvent& p, const EnvelopeWindow& w) {
+    JsonDocument doc;
+    doc["v"] = SCHEMA_VERSION;
+    doc["node"] = NODE_ID;
+    doc["type"] = "spike";
+    doc["phase"] = "end";
+    doc["t_ms"] = millis();
+    doc["eid"] = p.eid.c_str();
+    doc["peak_db"] = serialized(String(p.peakDb, 1));
+    doc["baseline_db"] = serialized(String(p.baselineDb, 1));
+    doc["duration_ms"] = p.durationMs;
+    std::string env = base64Encode(w.bytes, w.count);
+    doc["env"] = env.c_str();
+    doc["env_hz"] = w.hz;
+    doc["env_t0_ms"] = w.t0Ms;
+    String out;
+    serializeJson(doc, out);
+    g_comms.publish(TOPIC_SPIKE, out.c_str(), false, /*queue=*/true);
+}
+
+// Snapshot the envelope for the pending event (capped to its post-roll) and emit
+// the completion message.
+static void flushCompletion(uint32_t now) {
+    static EnvelopeWindow w;  // ~0.5 KB — keep it off the stack
+    uint32_t end = g_pending.endMs + EVENT_POST_ROLL_MS;
+    if (now < end) end = now;
+    g_recorder.snapshot(g_pending.startMs, end, w);
+    publishSpikeCompletion(g_pending, w);
+    g_pending.active = false;
 }
 
 // Handle an inbound config/set message: overlay, clamp to safe bounds, apply,
@@ -154,6 +219,14 @@ void setup() {
     clampConfig(g_cfg);
     applyConfigToDsp();
 
+    // Seed a per-boot nonce so event ids can't collide across reboots (millis()
+    // resets). Mixes the chip id with timer + ADC noise.
+    uint32_t seed = ESP.getChipId() ^ micros() ^
+                    (static_cast<uint32_t>(analogRead(A0)) << 16);
+    char nonce[9];
+    snprintf(nonce, sizeof(nonce), "%08x", seed);
+    g_eidGen.seed(std::string(nonce));
+
     g_comms.setOnMessage(onMqttMessage);
     g_comms.setOnConnect(onMqttConnect);
     g_comms.begin(WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASS,
@@ -168,12 +241,33 @@ void loop() {
     g_lastSampleMs = now;
 
     float dBA = readDba();
+    g_recorder.addSample(dBA, now);
 
     SpikeEvent ev;
-    if (g_spikes.update(dBA, g_background.baseline(), now, ev)) {
-        publishSpike(ev);
+    SpikeSignal sig = g_spikes.update(dBA, g_background.baseline(), now, ev);
+
+    // Assign the event id on the rising edge (real spike start), so it's available
+    // whether or not the event later arms an onset notification.
+    bool spikingNow = g_spikes.isSpiking();
+    if (spikingNow && !g_wasSpiking) {
+        g_currentEid = g_eidGen.next();
     }
-    g_background.addSample(dBA, g_spikes.isSpiking(), now);
+    g_wasSpiking = spikingNow;
+
+    if (sig == SpikeSignal::Started) {
+        publishSpikeOnset(ev, g_currentEid);
+    } else if (sig == SpikeSignal::Ended) {
+        if (g_pending.active) flushCompletion(now);  // make room for this one
+        g_pending = PendingEvent{true, g_currentEid, ev.startMs, now,
+                                 ev.peakDb, ev.startBaselineDb, ev.durationMs};
+    }
+
+    g_background.addSample(dBA, spikingNow, now);
+
+    // Publish the completion once the post-roll has elapsed.
+    if (g_pending.active && (now - g_pending.endMs) >= EVENT_POST_ROLL_MS) {
+        flushCompletion(now);
+    }
 
     if (g_background.reportReady(now)) {
         publishBackground(g_background.takeReport(now));

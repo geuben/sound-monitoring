@@ -24,7 +24,7 @@ void Comms::begin(const char* ssid, const char* wifiPass,
     WiFi.begin(ssid, wifiPass);
 
     mqtt_.setServer(host_, port_);
-    mqtt_.setBufferSize(512);  // headroom for the retained config payload
+    mqtt_.setBufferSize(1024);  // headroom for the event-completion envelope payload (ADR 0011)
     mqtt_.setCallback([this](char* t, uint8_t* p, unsigned int l) {
         onRawMessage(t, p, l);
     });

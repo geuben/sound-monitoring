@@ -10,7 +10,14 @@
 
 class EventId {
 public:
+    EventId() = default;
     explicit EventId(const std::string& nonce) : nonce_(nonce) {}
+
+    // Re-seed the nonce (and restart the sequence) once boot entropy is available.
+    void seed(const std::string& nonce) {
+        nonce_ = nonce;
+        seq_ = 0;
+    }
 
     std::string next() {
         return nonce_ + "-" + std::to_string(++seq_);

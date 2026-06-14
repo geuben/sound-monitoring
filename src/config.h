@@ -13,7 +13,8 @@
 #define SERIAL_BAUD 115200
 
 // ---- Payload schema version (ADR 0007) -------------------------------------
-#define SCHEMA_VERSION 1
+// v2 (ADR 0011): two-phase spike events (onset/completion) carrying an envelope.
+#define SCHEMA_VERSION 2
 
 // NOTE: From Phase 2, the calibration, background, and spike values below are the
 // compile-time *defaults*. At boot they seed a runtime NodeConfig which can be
@@ -55,3 +56,14 @@
 #define SPIKE_HYSTERESIS_DB 3.0f
 // Spikes shorter than this are treated as noise and discarded.
 #define SPIKE_MIN_DURATION_MS 300u
+
+// ---- High-resolution event capture (see docs/adr/0011) ---------------------
+// The onset notification arms once the spike has been active this long, so a
+// brief blip doesn't buzz the phone (the event is still ongoing at this point).
+#define SPIKE_ARMING_MS 1000u
+// A dip below the exit threshold shorter than this doesn't end the event — it
+// coalesces an oscillating pass-by into a single event (merge/linger).
+#define SPIKE_LINGER_MS 2500u
+// After an event ends, keep recording this much "tail" before snapshotting the
+// envelope and publishing the completion message.
+#define EVENT_POST_ROLL_MS 10000u

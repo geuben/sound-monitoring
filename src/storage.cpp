@@ -12,6 +12,8 @@ void configToJson(const NodeConfig& c, JsonObject obj) {
     obj["spike_floor_db"] = c.spikeFloorDb;
     obj["spike_hyst_db"] = c.spikeHystDb;
     obj["spike_min_ms"] = c.spikeMinMs;
+    obj["spike_arming_ms"] = c.spikeArmingMs;
+    obj["spike_linger_ms"] = c.spikeLingerMs;
 }
 
 int configFromJson(JsonObjectConst obj, NodeConfig& c) {
@@ -24,6 +26,8 @@ int configFromJson(JsonObjectConst obj, NodeConfig& c) {
     if (obj["spike_floor_db"].is<float>())  { c.spikeFloorDb = obj["spike_floor_db"];  applied++; }
     if (obj["spike_hyst_db"].is<float>())   { c.spikeHystDb  = obj["spike_hyst_db"];   applied++; }
     if (obj["spike_min_ms"].is<uint32_t>()) { c.spikeMinMs   = obj["spike_min_ms"];    applied++; }
+    if (obj["spike_arming_ms"].is<uint32_t>()) { c.spikeArmingMs = obj["spike_arming_ms"]; applied++; }
+    if (obj["spike_linger_ms"].is<uint32_t>()) { c.spikeLingerMs = obj["spike_linger_ms"]; applied++; }
     return applied;
 }
 

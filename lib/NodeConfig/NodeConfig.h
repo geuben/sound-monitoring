@@ -20,6 +20,9 @@ struct NodeConfig {
     float spikeFloorDb;
     float spikeHystDb;
     uint32_t spikeMinMs;
+    // Two-phase event capture (ADR 0011)
+    uint32_t spikeArmingMs;
+    uint32_t spikeLingerMs;
 };
 
 // Inclusive bounds used by validate()/clampConfig().
@@ -32,6 +35,8 @@ constexpr float kSpikeRelMin = 0.0f, kSpikeRelMax = 60.0f;
 constexpr float kSpikeFloorMin = 0.0f, kSpikeFloorMax = 130.0f;
 constexpr float kSpikeHystMin = 0.0f, kSpikeHystMax = 30.0f;
 constexpr uint32_t kSpikeMinMsMin = 0u, kSpikeMinMsMax = 60000u;
+constexpr uint32_t kSpikeArmingMsMin = 0u, kSpikeArmingMsMax = 60000u;
+constexpr uint32_t kSpikeLingerMsMin = 0u, kSpikeLingerMsMax = 60000u;
 }  // namespace nodecfg
 
 // True iff every field is within its bounds.

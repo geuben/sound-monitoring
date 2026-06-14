@@ -21,7 +21,9 @@ bool validateConfig(const NodeConfig& c) {
            inRange(c.spikeRelDb, kSpikeRelMin, kSpikeRelMax) &&
            inRange(c.spikeFloorDb, kSpikeFloorMin, kSpikeFloorMax) &&
            inRange(c.spikeHystDb, kSpikeHystMin, kSpikeHystMax) &&
-           inRange(c.spikeMinMs, kSpikeMinMsMin, kSpikeMinMsMax);
+           inRange(c.spikeMinMs, kSpikeMinMsMin, kSpikeMinMsMax) &&
+           inRange(c.spikeArmingMs, kSpikeArmingMsMin, kSpikeArmingMsMax) &&
+           inRange(c.spikeLingerMs, kSpikeLingerMsMin, kSpikeLingerMsMax);
 }
 
 void clampConfig(NodeConfig& c) {
@@ -34,4 +36,6 @@ void clampConfig(NodeConfig& c) {
     pull(c.spikeFloorDb, kSpikeFloorMin, kSpikeFloorMax);
     pull(c.spikeHystDb, kSpikeHystMin, kSpikeHystMax);
     pull(c.spikeMinMs, kSpikeMinMsMin, kSpikeMinMsMax);
+    pull(c.spikeArmingMs, kSpikeArmingMsMin, kSpikeArmingMsMax);
+    pull(c.spikeLingerMs, kSpikeLingerMsMin, kSpikeLingerMsMax);
 }

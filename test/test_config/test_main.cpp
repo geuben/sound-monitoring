@@ -11,6 +11,8 @@ static NodeConfig goodConfig() {
         /*spikeFloorDb=*/70.0f,
         /*spikeHystDb=*/3.0f,
         /*spikeMinMs=*/300u,
+        /*spikeArmingMs=*/1000u,
+        /*spikeLingerMs=*/2500u,
     };
 }
 
