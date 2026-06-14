@@ -26,6 +26,18 @@ def test_insert_spike_and_get(db):
     assert row["ts_utc"]  # server-stamped
 
 
+def test_insert_open_spike_sets_status_open(db):
+    sid = db.insert_open_spike(node_id="node-01", eid="a1b2-7", baseline_db=37.0,
+                               device_t_ms=83120, v=2)
+    assert sid == 1
+    row = db.get_spike_by_eid("node-01", "a1b2-7")
+    assert row["status"] == "open"
+    assert row["eid"] == "a1b2-7"
+    assert row["baseline_db"] == 37.0
+    assert row["duration_ms"] is None
+    assert row["envelope"] is None
+
+
 def test_classification_roundtrip(db):
     sid = db.insert_spike(node_id="node-01", peak_db=90.0, baseline_db=40.0,
                           duration_ms=1000, device_t_ms=1, v=1)
