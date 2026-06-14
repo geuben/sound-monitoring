@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS spike (
 );
 CREATE INDEX IF NOT EXISTS idx_spike_ts ON spike(ts_utc);
 CREATE INDEX IF NOT EXISTS idx_spike_unclassified ON spike(classification) WHERE classification IS NULL;
-CREATE INDEX IF NOT EXISTS idx_spike_eid ON spike(node_id, eid);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_spike_eid ON spike(node_id, eid);
 
 CREATE TABLE IF NOT EXISTS background (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -102,9 +102,10 @@ class Db:
         later by the matching completion message."""
         ts = ts_utc or _now_iso()
         with self._lock:
+            # OR IGNORE: if the completion already created the row, keep it as-is.
             cur = self._conn.execute(
-                "INSERT INTO spike (node_id, eid, status, ts_utc, device_t_ms, "
-                "baseline_db, v) VALUES (?,?,'open',?,?,?,?)",
+                "INSERT OR IGNORE INTO spike (node_id, eid, status, ts_utc, "
+                "device_t_ms, baseline_db, v) VALUES (?,?,'open',?,?,?,?)",
                 (node_id, eid, ts, device_t_ms, baseline_db, v),
             )
             self._conn.commit()
@@ -119,18 +120,31 @@ class Db:
         and mark it complete. Returns the spike id, or None if no row matched."""
         env_json = json.dumps(envelope) if envelope is not None else None
         with self._lock:
-            self._conn.execute(
+            cur = self._conn.execute(
                 "UPDATE spike SET status='complete', peak_db=?, baseline_db=?, "
                 "duration_ms=?, envelope=?, env_hz=?, env_t0_ms=? "
                 "WHERE node_id=? AND eid=?",
                 (peak_db, baseline_db, duration_ms, env_json, env_hz, env_t0_ms,
                  node_id, eid),
             )
+            if cur.rowcount == 0:
+                # Onset was lost or hasn't arrived: create the row complete.
+                self._conn.execute(
+                    "INSERT INTO spike (node_id, eid, status, ts_utc, device_t_ms, "
+                    "peak_db, baseline_db, duration_ms, envelope, env_hz, env_t0_ms, v) "
+                    "VALUES (?,?,'complete',?,?,?,?,?,?,?,?,?)",
+                    (node_id, eid, _now_iso(), device_t_ms, peak_db, baseline_db,
+                     duration_ms, env_json, env_hz, env_t0_ms, v),
+                )
             self._conn.commit()
             row = self._conn.execute(
                 "SELECT id FROM spike WHERE node_id=? AND eid=?", (node_id, eid)
             ).fetchone()
             return row["id"] if row else None
+
+    def count_spikes(self) -> int:
+        with self._lock:
+            return self._conn.execute("SELECT COUNT(*) FROM spike").fetchone()[0]
 
     def get_spike_by_eid(self, node_id: str, eid: str) -> Optional[sqlite3.Row]:
         with self._lock:
