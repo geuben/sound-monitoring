@@ -8,16 +8,24 @@ float SpikeDetector::enterThreshold(float baselineDb) const {
     return relative > cfg_.absoluteFloorDb ? relative : cfg_.absoluteFloorDb;
 }
 
-bool SpikeDetector::update(float dBA, float baselineDb, uint32_t nowMs,
-                           SpikeEvent& out) {
+void SpikeDetector::fill(SpikeEvent& out, uint32_t durationMs) const {
+    out.peakDb = peakDb_;
+    out.startBaselineDb = startBaselineDb_;
+    out.startMs = startMs_;
+    out.durationMs = durationMs;
+}
+
+SpikeSignal SpikeDetector::update(float dBA, float baselineDb, uint32_t nowMs,
+                                  SpikeEvent& out) {
     if (!spiking_) {
         if (dBA >= enterThreshold(baselineDb)) {
             spiking_ = true;
+            armed_ = false;
             startMs_ = nowMs;
             startBaselineDb_ = baselineDb;
             peakDb_ = dBA;
         }
-        return false;
+        return SpikeSignal::None;
     }
 
     // Currently inside a spike.
@@ -30,12 +38,18 @@ bool SpikeDetector::update(float dBA, float baselineDb, uint32_t nowMs,
         uint32_t duration = nowMs - startMs_;
         spiking_ = false;
         if (duration >= cfg_.minDurationMs) {
-            out.peakDb = peakDb_;
-            out.startBaselineDb = startBaselineDb_;
-            out.startMs = startMs_;
-            out.durationMs = duration;
-            return true;
+            fill(out, duration);
+            return SpikeSignal::Ended;
         }
+        return SpikeSignal::None;
     }
-    return false;
+
+    // Still above the exit threshold: arm the onset once the event has lasted
+    // long enough to be worth a notification.
+    if (!armed_ && (nowMs - startMs_) >= cfg_.armingMs) {
+        armed_ = true;
+        fill(out, 0);
+        return SpikeSignal::Started;
+    }
+    return SpikeSignal::None;
 }
