@@ -45,11 +45,14 @@ public:
 private:
     float enterThreshold(float baselineDb) const;
     void fill(SpikeEvent& out, uint32_t durationMs) const;
+    SpikeSignal maybeArm(uint32_t nowMs, SpikeEvent& out);
 
     SpikeConfig cfg_;
     bool spiking_ = false;
     bool armed_ = false;
+    bool lingering_ = false;
     float peakDb_ = 0.0f;
     float startBaselineDb_ = 0.0f;
     uint32_t startMs_ = 0;
+    uint32_t lingerStartMs_ = 0;
 };
