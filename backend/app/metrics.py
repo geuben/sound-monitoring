@@ -17,3 +17,18 @@ def compute_sel(envelope: List[float], env_hz: int) -> float:
     dt = 1.0 / env_hz
     energy = sum(10.0 ** (lvl / 10.0) * dt for lvl in envelope)
     return 10.0 * math.log10(energy)
+
+
+def _peak_index(envelope: List[float]) -> int:
+    return max(range(len(envelope)), key=lambda i: envelope[i])
+
+
+def rise_time(envelope: List[float], env_hz: int) -> float:
+    """Seconds from event onset (first sample at 10% of the dynamic range) up to
+    the peak — how abruptly the source approaches."""
+    dt = 1.0 / env_hz
+    peak_idx = _peak_index(envelope)
+    lo, hi = min(envelope), envelope[peak_idx]
+    threshold = lo + 0.1 * (hi - lo)
+    onset_idx = next(i for i, v in enumerate(envelope) if v >= threshold)
+    return (peak_idx - onset_idx) * dt
