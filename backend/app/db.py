@@ -142,6 +142,18 @@ class Db:
             ).fetchone()
             return row["id"] if row else None
 
+    def sweep_stale_open(self, max_age_seconds: int) -> int:
+        """Mark open rows older than max_age_seconds as 'incomplete' — their
+        completion message never arrived (ADR 0011). Returns how many were swept."""
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE spike SET status='incomplete' WHERE status='open' "
+                "AND datetime(ts_utc) <= datetime('now', ?)",
+                (f"-{int(max_age_seconds)} seconds",),
+            )
+            self._conn.commit()
+            return cur.rowcount
+
     def count_spikes(self) -> int:
         with self._lock:
             return self._conn.execute("SELECT COUNT(*) FROM spike").fetchone()[0]
