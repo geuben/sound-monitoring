@@ -1,0 +1,41 @@
+# Tasks
+
+Working task tracker. `[ ]` todo, `[~]` in progress, `[x]` done.
+
+## Phase 1 — standalone sensing node
+- [x] PlatformIO project scaffold (d1_mini + native test env)
+- [x] dBA conversion from SEN0232 analog output
+- [x] Rolling background level (EMA baseline + windowed summary)
+- [x] Spike detection (level + duration, with hysteresis & min-duration)
+- [x] JSON-lines Serial output with MQTT-ready topics
+- [x] Host-side unit tests for DSP
+- [x] Install PlatformIO on dev machine and run `pio test -e native` (8/8 pass)
+- [x] Install Rosetta 2 (ESP8266 xtensa toolchain is x86_64-only on this arm64 Mac)
+- [x] Build + flash to the D1 mini (upload at 460800 baud — 921600 timed out)
+- [x] Confirm sane dBA readings on real hardware: first background window read
+      ~47 dBA mean (42.7–67.7), 1198 samples/60s. Quiet-residential ambient ✓
+- [x] **Calibration (first pass)**: set `DBA_CALIBRATION_OFFSET = -10.8` from a
+      phone-app reference. Post-cal node mean 37.1 / min 32.7 vs phone 36.2 / 32.0
+      (<1 dB). Revisit with a proper SPL meter if metrology-grade accuracy needed.
+- [ ] **Field-tune spike thresholds** against real motorcycle pass-bys
+
+## Phase 2 — MQTT delivery
+- [ ] Wi-Fi connection management (credentials, reconnect)
+- [ ] MQTT client; replace the `publish()` body in `src/main.cpp`
+- [ ] Topic/QoS/retain scheme + Last Will & Testament for offline detection
+- [ ] Buffer/queue spikes & reports across brief network drops
+- [ ] Decide payload schema versioning (add `v` field?)
+
+## Phase 3+ — backend / analysis (future)
+- [ ] MQTT broker + ingestion (store time series)
+- [ ] Dashboard / visualisation of background levels & spikes
+- [ ] Per-event classification (is this spike actually a motorcycle?)
+- [ ] Multi-node deployment & node provisioning
+
+## Open questions / decisions to revisit
+- Power source for a deployed node (USB vs battery vs solar)?
+- Weatherproof enclosure with acoustic transparency for the mic?
+- Time sync — do we need RTC/NTP timestamps before MQTT, or is broker
+  receive-time good enough?
+- Should spikes also carry a rough integrated energy (not just peak) to better
+  rank "how loud overall"?

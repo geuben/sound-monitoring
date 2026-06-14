@@ -1,0 +1,111 @@
+#include <unity.h>
+#include <math.h>
+
+#include "SpikeDetector.h"
+#include "BackgroundLevel.h"
+
+static SpikeConfig makeCfg() {
+    return SpikeConfig{
+        /*relativeThresholdDb=*/10.0f,
+        /*absoluteFloorDb=*/70.0f,
+        /*hysteresisDb=*/3.0f,
+        /*minDurationMs=*/300u,
+    };
+}
+
+void setUp() {}
+void tearDown() {}
+
+// ---- SpikeDetector ----------------------------------------------------------
+
+void test_no_spike_below_floor() {
+    SpikeDetector d(makeCfg());
+    SpikeEvent ev;
+    // baseline 50, samples at 65 — above baseline+10 but below absolute floor 70.
+    TEST_ASSERT_FALSE(d.update(65.0f, 50.0f, 0, ev));
+    TEST_ASSERT_FALSE(d.isSpiking());
+}
+
+void test_spike_emitted_with_peak_and_duration() {
+    SpikeDetector d(makeCfg());
+    SpikeEvent ev;
+    float baseline = 55.0f;  // enter threshold = max(70, 65) = 70
+    TEST_ASSERT_FALSE(d.update(80.0f, baseline, 1000, ev));  // start
+    TEST_ASSERT_TRUE(d.isSpiking());
+    TEST_ASSERT_FALSE(d.update(90.0f, baseline, 1500, ev));  // peak rises
+    // drop below exit (70 - 3 = 67) after 1000ms total -> qualifies
+    TEST_ASSERT_TRUE(d.update(60.0f, baseline, 2000, ev));
+    TEST_ASSERT_FALSE(d.isSpiking());
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 90.0f, ev.peakDb);
+    TEST_ASSERT_EQUAL_UINT32(1000u, ev.durationMs);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 55.0f, ev.startBaselineDb);
+}
+
+void test_short_spike_discarded() {
+    SpikeDetector d(makeCfg());
+    SpikeEvent ev;
+    TEST_ASSERT_FALSE(d.update(85.0f, 55.0f, 0, ev));     // start at t=0
+    // ends after only 100ms (< 300ms min) -> not emitted
+    TEST_ASSERT_FALSE(d.update(60.0f, 55.0f, 100, ev));
+    TEST_ASSERT_FALSE(d.isSpiking());
+}
+
+void test_relative_threshold_triggers_above_floor() {
+    SpikeDetector d(makeCfg());
+    SpikeEvent ev;
+    // loud environment: baseline 75 -> enter threshold = 75+10 = 85
+    TEST_ASSERT_FALSE(d.update(80.0f, 75.0f, 0, ev));   // above floor, below baseline+10
+    TEST_ASSERT_FALSE(d.isSpiking());
+    TEST_ASSERT_FALSE(d.update(88.0f, 75.0f, 50, ev));  // now clears 85 -> spike
+    TEST_ASSERT_TRUE(d.isSpiking());
+}
+
+// ---- BackgroundLevel --------------------------------------------------------
+
+void test_baseline_nan_until_first_sample() {
+    BackgroundLevel bg(0.1f, 60000u);
+    TEST_ASSERT_TRUE(isnan(bg.baseline()));
+    bg.addSample(60.0f, false, 0);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 60.0f, bg.baseline());
+}
+
+void test_background_excludes_spikes() {
+    BackgroundLevel bg(0.5f, 1000u);
+    bg.addSample(50.0f, false, 0);
+    bg.addSample(90.0f, true, 100);   // spike sample — excluded
+    bg.addSample(52.0f, false, 200);
+    TEST_ASSERT_TRUE(bg.reportReady(1000));
+    BackgroundReport r = bg.takeReport(1000);
+    TEST_ASSERT_EQUAL_UINT32(2u, r.count);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 51.0f, r.meanDb);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 50.0f, r.minDb);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 52.0f, r.maxDb);
+}
+
+void test_report_not_ready_before_interval() {
+    BackgroundLevel bg(0.1f, 1000u);
+    bg.addSample(50.0f, false, 0);
+    TEST_ASSERT_FALSE(bg.reportReady(999));
+    TEST_ASSERT_TRUE(bg.reportReady(1000));
+}
+
+void test_empty_window_reports_zero_count() {
+    BackgroundLevel bg(0.1f, 1000u);
+    bg.addSample(90.0f, true, 0);  // only spikes seen
+    BackgroundReport r = bg.takeReport(1000);
+    TEST_ASSERT_EQUAL_UINT32(0u, r.count);
+    TEST_ASSERT_TRUE(isnan(r.meanDb));
+}
+
+int main(int, char**) {
+    UNITY_BEGIN();
+    RUN_TEST(test_no_spike_below_floor);
+    RUN_TEST(test_spike_emitted_with_peak_and_duration);
+    RUN_TEST(test_short_spike_discarded);
+    RUN_TEST(test_relative_threshold_triggers_above_floor);
+    RUN_TEST(test_baseline_nan_until_first_sample);
+    RUN_TEST(test_background_excludes_spikes);
+    RUN_TEST(test_report_not_ready_before_interval);
+    RUN_TEST(test_empty_window_reports_zero_count);
+    return UNITY_END();
+}
