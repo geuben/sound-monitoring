@@ -43,3 +43,15 @@ def decay_time(envelope: List[float], env_hz: int) -> float:
     threshold = lo + 0.1 * (hi - lo)
     offset_idx = max(i for i, v in enumerate(envelope) if v >= threshold)
     return (offset_idx - peak_idx) * dt
+
+
+def fullwidth_at_baseline(envelope: List[float], baseline_db: float,
+                          env_hz: int, threshold_db: float = 10.0) -> float:
+    """Seconds the event stays above baseline + threshold_db — the perceived
+    duration, unlike the narrow above-detector-threshold figure."""
+    dt = 1.0 / env_hz
+    level = baseline_db + threshold_db
+    idxs = [i for i, v in enumerate(envelope) if v >= level]
+    if not idxs:
+        return 0.0
+    return (idxs[-1] - idxs[0] + 1) * dt
