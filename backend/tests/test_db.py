@@ -1,0 +1,47 @@
+import os
+import tempfile
+
+import pytest
+
+from app.db import Db
+
+
+@pytest.fixture
+def db():
+    fd, path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    d = Db(path)
+    yield d
+    d.close()
+    os.unlink(path)
+
+
+def test_insert_spike_and_get(db):
+    sid = db.insert_spike(node_id="node-01", peak_db=92.4, baseline_db=37.0,
+                          duration_ms=2600, device_t_ms=83120, v=1)
+    assert sid == 1
+    row = db.get_spike(sid)
+    assert row["peak_db"] == 92.4
+    assert row["classification"] is None
+    assert row["ts_utc"]  # server-stamped
+
+
+def test_classification_roundtrip(db):
+    sid = db.insert_spike(node_id="node-01", peak_db=90.0, baseline_db=40.0,
+                          duration_ms=1000, device_t_ms=1, v=1)
+    assert db.set_classification(sid, "motorbike") is True
+    row = db.get_spike(sid)
+    assert row["classification"] == "motorbike"
+    assert row["class_source"] == "telegram"
+    assert row["classified_at"]
+
+
+def test_classify_missing_spike_returns_false(db):
+    assert db.set_classification(999, "car") is False
+
+
+def test_insert_background(db):
+    bid = db.insert_background(node_id="node-01", mean_db=37.1, min_db=32.7,
+                              max_db=54.9, samples=1201, window_ms=60000,
+                              device_t_ms=60050, v=1)
+    assert bid == 1

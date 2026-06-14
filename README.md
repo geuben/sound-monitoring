@@ -3,9 +3,10 @@
 Remote sensing node for measuring **noise pollution from motorcycles**. It reports
 a rolling **background sound level** and detects **loud spikes** (level + duration).
 
-Status: **Phase 2** — the node publishes over **MQTT** and is **configurable
-remotely**. (Phase 1 was the standalone sensing pipeline.) See
-[docs/TASKS.md](docs/TASKS.md) for what's next.
+Status: **Phase 3** — the node publishes over **MQTT** and is **configurable
+remotely** (Phases 1–2); a **backend** ([backend/](backend/)) ingests the stream
+into **SQLite** and sends **Telegram** notifications to label spikes by type
+(motorbike / car / siren / …). See [docs/TASKS.md](docs/TASKS.md) for what's next.
 
 ## Hardware
 

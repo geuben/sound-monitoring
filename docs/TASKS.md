@@ -52,10 +52,21 @@ node is mounted in its real outdoor roadside position, re-do these in situ:
       live-apply, persist, retained echo all confirmed 2026-06-14
 - [ ] OTA firmware updates (ArduinoOTA) for code changes — separate from config
 
-## Phase 3+ — backend / analysis (future)
-- [ ] MQTT broker + ingestion (store time series)
+## Phase 3 — backend: ingestion, storage, classify (ADR 0008)
+- [x] Python ingester service: MQTT `sound/#` → SQLite (`backend/`)
+- [x] SQLite schema (spike + background), server-side UTC timestamps, WAL
+- [x] Telegram tap-to-classify (inline buttons → write classification back)
+- [x] Dockerized (compose) for the Pi; persistent QoS-1 MQTT session
+- [x] Unit tests (parse + db, 10) and live storage path verified against broker
+- [ ] Create Telegram bot; put token/chat id in `backend/.env`; verify a
+      notification + one-tap classify round-trip
+- [ ] Deploy on the Pi (`docker compose up -d --build`) and confirm ingestion
+- [ ] Set up DB backup (cron copy or Litestream)
+- [ ] Check mosquitto has `persistence true` (survive full broker restart)
+
+## Phase 3b+ — analysis / future
 - [ ] Dashboard / visualisation of background levels & spikes
-- [ ] Per-event classification (is this spike actually a motorcycle?)
+- [ ] Auto-classify spikes from the labelled dataset (ML) — uses Telegram labels
 - [ ] Multi-node deployment & node provisioning
 
 ## Open questions / decisions to revisit

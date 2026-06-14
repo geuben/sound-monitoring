@@ -1,0 +1,58 @@
+import json
+
+from app.parse import (
+    KIND_BACKGROUND,
+    KIND_SPIKE,
+    build_callback_data,
+    kind_for_topic,
+    parse_callback_data,
+    parse_payload,
+)
+
+
+def test_kind_for_topic():
+    assert kind_for_topic("sound/node-01/spike") == KIND_SPIKE
+    assert kind_for_topic("sound/node-01/background") == KIND_BACKGROUND
+    assert kind_for_topic("sound/node-01/status") is None
+    assert kind_for_topic("sound/node-01/config/set") is None
+
+
+def test_parse_spike_payload():
+    payload = json.dumps({"v": 1, "node": "node-01", "type": "spike",
+                          "t_ms": 83120, "peak_db": 92.4, "baseline_db": 37.0,
+                          "duration_ms": 2600})
+    p = parse_payload("sound/node-01/spike", payload)
+    assert p["kind"] == KIND_SPIKE
+    assert p["node"] == "node-01"
+    assert p["peak_db"] == 92.4
+    assert p["duration_ms"] == 2600
+    assert p["device_t_ms"] == 83120
+
+
+def test_parse_background_payload():
+    payload = json.dumps({"v": 1, "node": "node-01", "type": "background",
+                          "t_ms": 60050, "mean_db": 37.1, "min_db": 32.7,
+                          "max_db": 54.9, "samples": 1201, "window_ms": 60000})
+    p = parse_payload("sound/node-01/background", payload)
+    assert p["kind"] == KIND_BACKGROUND
+    assert p["mean_db"] == 37.1
+    assert p["samples"] == 1201
+
+
+def test_parse_rejects_bad_input():
+    assert parse_payload("sound/node-01/status", "online") is None
+    assert parse_payload("sound/node-01/spike", "not json") is None
+    assert parse_payload("sound/node-01/spike", json.dumps({"node": "n"})) is None  # missing fields
+    assert parse_payload("sound/node-01/spike", json.dumps({"peak_db": 90})) is None  # no node
+
+
+def test_callback_data_roundtrip():
+    data = build_callback_data(123, "motorbike")
+    assert parse_callback_data(data) == (123, "motorbike")
+
+
+def test_parse_callback_data_invalid():
+    assert parse_callback_data("garbage") is None
+    assert parse_callback_data("cls:abc:car") is None
+    assert parse_callback_data("other:1:car") is None
+    assert parse_callback_data("cls:1:") is None

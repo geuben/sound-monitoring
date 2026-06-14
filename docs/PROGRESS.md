@@ -2,6 +2,22 @@
 
 Reverse-chronological record of what has been done. Newest first.
 
+## 2026-06-14 — Phase 3 backend (ingestion + storage + classify) implemented
+
+- New `backend/` service (ADR 0008): single Python process, Dockerized for the Pi.
+- MQTT `sound/#` subscriber (persistent session, QoS 1) → SQLite `spike` /
+  `background` tables (WAL, server-side UTC timestamps). `spike.id` links a
+  notification to its row; `classification` nullable.
+- Telegram bot (long-poll, `requests` only): on each spike sends an inline-keyboard
+  notification; one tap writes the category back and edits the message. Categories
+  + notify threshold env-configurable; notify-every-spike for now.
+- Config via env (`backend/.env`, gitignored; `.env.example` committed).
+- Verified: 10/10 unit tests (parse + db); live storage path against the broker
+  (synthetic spike + real background message both stored, on_spike fired); Docker
+  image builds (arm64) and the container connects to the broker.
+- **Pending external**: Telegram token/chat id to test the notify+classify
+  round-trip, then deploy on the Pi.
+
 ## 2026-06-14 — Phase 2 (MQTT + remote config) implemented, awaiting creds
 
 - Added MQTT delivery and remote runtime configuration (ADR 0006, ADR 0007).

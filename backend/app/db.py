@@ -1,0 +1,110 @@
+"""SQLite storage for spikes and background readings.
+
+Single connection guarded by a lock so the MQTT thread and the Telegram-poll
+thread can share it safely. WAL mode keeps the file readable for live backups.
+"""
+from __future__ import annotations
+
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from typing import Optional
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS spike (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id      TEXT    NOT NULL,
+    ts_utc       TEXT    NOT NULL,   -- server receive time, ISO-8601 UTC
+    device_t_ms  INTEGER,            -- node millis() since boot (relative)
+    peak_db      REAL    NOT NULL,
+    baseline_db  REAL,
+    duration_ms  INTEGER,
+    v            INTEGER,
+    classification TEXT,             -- NULL until labelled
+    classified_at  TEXT,
+    class_source   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_spike_ts ON spike(ts_utc);
+CREATE INDEX IF NOT EXISTS idx_spike_unclassified ON spike(classification) WHERE classification IS NULL;
+
+CREATE TABLE IF NOT EXISTS background (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id      TEXT    NOT NULL,
+    ts_utc       TEXT    NOT NULL,
+    device_t_ms  INTEGER,
+    mean_db      REAL,
+    min_db       REAL,
+    max_db       REAL,
+    samples      INTEGER,
+    window_ms    INTEGER,
+    v            INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_background_ts ON background(ts_utc);
+"""
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Db:
+    def __init__(self, path: str):
+        # check_same_thread=False because we share one connection across threads;
+        # all access is serialized through self._lock.
+        self._conn = sqlite3.connect(path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._lock = threading.Lock()
+        with self._lock:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.executescript(SCHEMA)
+            self._conn.commit()
+
+    def insert_spike(self, *, node_id: str, peak_db: float,
+                     baseline_db: Optional[float], duration_ms: Optional[int],
+                     device_t_ms: Optional[int], v: Optional[int],
+                     ts_utc: Optional[str] = None) -> int:
+        ts = ts_utc or _now_iso()
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT INTO spike (node_id, ts_utc, device_t_ms, peak_db, "
+                "baseline_db, duration_ms, v) VALUES (?,?,?,?,?,?,?)",
+                (node_id, ts, device_t_ms, peak_db, baseline_db, duration_ms, v),
+            )
+            self._conn.commit()
+            return cur.lastrowid
+
+    def insert_background(self, *, node_id: str, mean_db: float, min_db: float,
+                          max_db: float, samples: int, window_ms: int,
+                          device_t_ms: Optional[int], v: Optional[int],
+                          ts_utc: Optional[str] = None) -> int:
+        ts = ts_utc or _now_iso()
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT INTO background (node_id, ts_utc, device_t_ms, mean_db, "
+                "min_db, max_db, samples, window_ms, v) VALUES (?,?,?,?,?,?,?,?,?)",
+                (node_id, ts, device_t_ms, mean_db, min_db, max_db, samples,
+                 window_ms, v),
+            )
+            self._conn.commit()
+            return cur.lastrowid
+
+    def set_classification(self, spike_id: int, category: str,
+                           source: str = "telegram") -> bool:
+        """Label a spike. Returns True if the spike exists (row updated)."""
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE spike SET classification=?, classified_at=?, class_source=? "
+                "WHERE id=?",
+                (category, _now_iso(), source, spike_id),
+            )
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def get_spike(self, spike_id: int) -> Optional[sqlite3.Row]:
+        with self._lock:
+            cur = self._conn.execute("SELECT * FROM spike WHERE id=?", (spike_id,))
+            return cur.fetchone()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()

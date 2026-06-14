@@ -1,0 +1,11 @@
+services:
+  ingester:
+    build: .
+    image: sound-ingester:latest
+    container_name: sound-ingester
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      # SQLite DB persisted on the Pi host; back this directory up.
+      - ./data:/data
+    # Default bridge networking is fine: reaches the LAN broker and Telegram.

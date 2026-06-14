@@ -6,3 +6,10 @@
 
 # Secrets — Wi-Fi/MQTT credentials. Copy secrets.h.example to secrets.h locally.
 src/secrets.h
+
+# Backend (Python/Docker)
+backend/.env
+backend/data/
+__pycache__/
+*.pyc
+.pytest_cache/
