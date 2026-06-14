@@ -5,10 +5,11 @@ thread can share it safely. WAL mode keeps the file readable for live backups.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS spike (
@@ -108,6 +109,28 @@ class Db:
             )
             self._conn.commit()
             return cur.lastrowid
+
+    def complete_spike(self, *, node_id: str, eid: str, peak_db: float,
+                       baseline_db: Optional[float], duration_ms: Optional[int],
+                       envelope: Optional[List[float]], env_hz: Optional[int],
+                       env_t0_ms: Optional[int], device_t_ms: Optional[int],
+                       v: Optional[int]) -> Optional[int]:
+        """Fill in the open row for `eid` from its completion message (ADR 0011)
+        and mark it complete. Returns the spike id, or None if no row matched."""
+        env_json = json.dumps(envelope) if envelope is not None else None
+        with self._lock:
+            self._conn.execute(
+                "UPDATE spike SET status='complete', peak_db=?, baseline_db=?, "
+                "duration_ms=?, envelope=?, env_hz=?, env_t0_ms=? "
+                "WHERE node_id=? AND eid=?",
+                (peak_db, baseline_db, duration_ms, env_json, env_hz, env_t0_ms,
+                 node_id, eid),
+            )
+            self._conn.commit()
+            row = self._conn.execute(
+                "SELECT id FROM spike WHERE node_id=? AND eid=?", (node_id, eid)
+            ).fetchone()
+            return row["id"] if row else None
 
     def get_spike_by_eid(self, node_id: str, eid: str) -> Optional[sqlite3.Row]:
         with self._lock:
