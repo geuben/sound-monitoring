@@ -70,6 +70,11 @@ void test_env_encode_scales_and_clamps() {
     TEST_ASSERT_EQUAL_UINT8(255u, envEncode(200.0f)); // above range -> clamp high
 }
 
+void test_env_decode_inverts_encode() {
+    TEST_ASSERT_FLOAT_WITHIN(0.25f, 67.9f, envDecode(envEncode(67.9f)));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 80.0f, envDecode(envEncode(80.0f)));
+}
+
 // ---- BackgroundLevel --------------------------------------------------------
 
 void test_baseline_nan_until_first_sample() {
@@ -110,6 +115,7 @@ void test_empty_window_reports_zero_count() {
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_env_encode_scales_and_clamps);
+    RUN_TEST(test_env_decode_inverts_encode);
     RUN_TEST(test_no_spike_below_floor);
     RUN_TEST(test_spike_emitted_with_peak_and_duration);
     RUN_TEST(test_short_spike_discarded);
