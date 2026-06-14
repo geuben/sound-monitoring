@@ -32,3 +32,14 @@ def rise_time(envelope: List[float], env_hz: int) -> float:
     threshold = lo + 0.1 * (hi - lo)
     onset_idx = next(i for i, v in enumerate(envelope) if v >= threshold)
     return (peak_idx - onset_idx) * dt
+
+
+def decay_time(envelope: List[float], env_hz: int) -> float:
+    """Seconds from the peak down to the event offset (last sample at 10% of the
+    dynamic range) — how slowly the source departs."""
+    dt = 1.0 / env_hz
+    peak_idx = _peak_index(envelope)
+    lo, hi = min(envelope), envelope[peak_idx]
+    threshold = lo + 0.1 * (hi - lo)
+    offset_idx = max(i for i, v in enumerate(envelope) if v >= threshold)
+    return (offset_idx - peak_idx) * dt
