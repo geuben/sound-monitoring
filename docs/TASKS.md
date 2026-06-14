@@ -37,6 +37,14 @@ node is mounted in its real outdoor roadside position, re-do these in situ:
 - [ ] Buffer/queue spikes & reports across brief network drops
 - [ ] Decide payload schema versioning (add `v` field?)
 
+### Remote runtime config (ADR 0006) — so outdoor recalibration needs no laptop
+- [ ] Refactor `config.h` `#define`s into a runtime `Config` struct (defaults = current values)
+- [ ] Persist `Config` to flash (LittleFS); load on boot, fall back to defaults
+- [ ] Subscribe to `sound/<node>/config/set`; validate (range-check) before apply+save
+- [ ] Publish current config to retained topic `sound/<node>/config`
+- [ ] Add DSP `setConfig()` (or rebuild) for live apply without reboot
+- [ ] OTA firmware updates (ArduinoOTA) for code changes — separate from config
+
 ## Phase 3+ — backend / analysis (future)
 - [ ] MQTT broker + ingestion (store time series)
 - [ ] Dashboard / visualisation of background levels & spikes
