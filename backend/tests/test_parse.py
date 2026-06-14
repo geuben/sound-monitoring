@@ -18,16 +18,20 @@ def test_kind_for_topic():
     assert kind_for_topic("sound/node-01/config/set") is None
 
 
-def test_parse_spike_payload():
-    payload = json.dumps({"v": 1, "node": "node-01", "type": "spike",
-                          "t_ms": 83120, "peak_db": 92.4, "baseline_db": 37.0,
-                          "duration_ms": 2600})
+def test_parse_spike_completion():
+    payload = json.dumps({"v": 2, "node": "node-01", "type": "spike",
+                          "phase": "end", "t_ms": 86000, "eid": "a1b2-7",
+                          "peak_db": 92.4, "baseline_db": 37.0, "duration_ms": 2600,
+                          "env": "AGT/", "env_hz": 4, "env_t0_ms": -10000})
     p = parse_payload("sound/node-01/spike", payload)
     assert p["kind"] == KIND_SPIKE
-    assert p["node"] == "node-01"
+    assert p["phase"] == "end"
+    assert p["eid"] == "a1b2-7"
     assert p["peak_db"] == 92.4
     assert p["duration_ms"] == 2600
-    assert p["device_t_ms"] == 83120
+    assert p["envelope"] == [30.0, 80.0, 157.5]
+    assert p["env_hz"] == 4
+    assert p["env_t0_ms"] == -10000
 
 
 def test_parse_spike_onset():
