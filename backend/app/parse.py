@@ -52,7 +52,14 @@ def parse_payload(topic: str, payload: str) -> Optional[dict]:
     common = {"kind": kind, "node": node, "v": obj.get("v"),
               "device_t_ms": obj.get("t_ms")}
     try:
-        if kind == KIND_SPIKE:
+        if kind == KIND_SPIKE and obj.get("phase") == "start":
+            common.update(
+                phase="start",
+                eid=obj["eid"],
+                baseline_db=float(obj["baseline_db"]),
+                trigger_db=float(obj["trigger_db"]),
+            )
+        elif kind == KIND_SPIKE:
             common.update(
                 peak_db=float(obj["peak_db"]),
                 baseline_db=float(obj["baseline_db"]),
