@@ -30,6 +30,19 @@ def test_parse_spike_payload():
     assert p["device_t_ms"] == 83120
 
 
+def test_parse_spike_onset():
+    payload = json.dumps({"v": 2, "node": "node-01", "type": "spike",
+                          "phase": "start", "t_ms": 83120, "eid": "a1b2-7",
+                          "baseline_db": 37.0, "trigger_db": 71.5})
+    p = parse_payload("sound/node-01/spike", payload)
+    assert p["kind"] == KIND_SPIKE
+    assert p["phase"] == "start"
+    assert p["eid"] == "a1b2-7"
+    assert p["baseline_db"] == 37.0
+    assert p["trigger_db"] == 71.5
+    assert p["device_t_ms"] == 83120
+
+
 def test_parse_background_payload():
     payload = json.dumps({"v": 1, "node": "node-01", "type": "background",
                           "t_ms": 60050, "mean_db": 37.1, "min_db": 32.7,
