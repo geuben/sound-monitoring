@@ -4,6 +4,7 @@ from app.parse import (
     KIND_BACKGROUND,
     KIND_SPIKE,
     build_callback_data,
+    decode_envelope,
     kind_for_topic,
     parse_callback_data,
     parse_payload,
@@ -44,6 +45,11 @@ def test_parse_rejects_bad_input():
     assert parse_payload("sound/node-01/spike", "not json") is None
     assert parse_payload("sound/node-01/spike", json.dumps({"node": "n"})) is None  # missing fields
     assert parse_payload("sound/node-01/spike", json.dumps({"peak_db": 90})) is None  # no node
+
+
+def test_decode_envelope_to_db_list():
+    # base64 of bytes [0x00, 0x64, 0xFF] -> 30, 80, 157.5 dB (30 + b/2)
+    assert decode_envelope("AGT/") == [30.0, 80.0, 157.5]
 
 
 def test_callback_data_roundtrip():
