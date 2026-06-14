@@ -6,8 +6,9 @@ Covers the two directions of the system:
 """
 from __future__ import annotations
 
+import base64
 import json
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 # Inbound message kinds we persist. Other topics (status, config, config/set) are ignored.
 KIND_SPIKE = "spike"
@@ -68,6 +69,14 @@ def parse_payload(topic: str, payload: str) -> Optional[dict]:
     except (KeyError, TypeError, ValueError):
         return None
     return common
+
+
+def decode_envelope(b64: str) -> List[float]:
+    """Decode a base64 uint8 envelope (ADR 0011) into a list of dBA values.
+
+    Each byte is a 0.5 dB step over a 30 dB floor: dBA = 30 + byte/2.
+    """
+    return [30.0 + b / 2.0 for b in base64.b64decode(b64)]
 
 
 def build_callback_data(spike_id: int, category: str) -> str:
