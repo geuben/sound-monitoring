@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 
@@ -36,6 +37,22 @@ def test_insert_open_spike_sets_status_open(db):
     assert row["baseline_db"] == 37.0
     assert row["duration_ms"] is None
     assert row["envelope"] is None
+
+
+def test_complete_spike_fills_by_eid(db):
+    db.insert_open_spike(node_id="node-01", eid="a1b2-7", baseline_db=37.0,
+                         device_t_ms=83120, v=2)
+    sid = db.complete_spike(node_id="node-01", eid="a1b2-7", peak_db=92.4,
+                            baseline_db=37.0, duration_ms=2600,
+                            envelope=[30.0, 80.0, 157.5], env_hz=4,
+                            env_t0_ms=-10000, device_t_ms=86000, v=2)
+    assert sid == 1
+    row = db.get_spike_by_eid("node-01", "a1b2-7")
+    assert row["status"] == "complete"
+    assert row["peak_db"] == 92.4
+    assert row["duration_ms"] == 2600
+    assert json.loads(row["envelope"]) == [30.0, 80.0, 157.5]
+    assert row["env_hz"] == 4
 
 
 def test_classification_roundtrip(db):
