@@ -64,9 +64,13 @@ node is mounted in its real outdoor roadside position, re-do these in situ:
 - [ ] Set up DB backup (cron copy or Litestream)
 - [ ] Check mosquitto has `persistence true` (survive full broker restart)
 
-## Phase 3b+ — analysis / future
-- [ ] Dashboard / visualisation of background levels & spikes
+## Phase 3b — analysis / future
+- [x] Dashboard: Flask + Chart.js, read-only SQLite, Docker service on :8080
+      (ADR 0009) — verified locally + in-container
+- [ ] Deploy dashboard on the Pi (comes up with `docker compose up -d --build`);
+      open `http://<pi-ip>:8080`
 - [ ] Auto-classify spikes from the labelled dataset (ML) — uses Telegram labels
+- [ ] Dashboard auth/TLS if it's ever exposed beyond the LAN
 - [ ] Multi-node deployment & node provisioning
 
 ## Open questions / decisions to revisit

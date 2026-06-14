@@ -9,3 +9,17 @@ services:
       # SQLite DB persisted on the Pi host; back this directory up.
       - ./data:/data
     # Default bridge networking is fine: reaches the LAN broker and Telegram.
+
+  dashboard:
+    build: .
+    image: sound-ingester:latest
+    container_name: sound-dashboard
+    restart: unless-stopped
+    command: ["python", "-m", "app.web"]
+    env_file: .env
+    depends_on:
+      - ingester
+    ports:
+      - "8080:8080"          # http://<pi-ip>:8080
+    volumes:
+      - ./data:/data:ro      # read-only: the dashboard never writes

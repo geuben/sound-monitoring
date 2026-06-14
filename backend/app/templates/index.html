@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sound-monitoring dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background:#15171c; color:#e7e9ee; }
+  header { padding: 16px 24px; border-bottom:1px solid #2a2e37; display:flex;
+           align-items:baseline; gap:12px; }
+  h1 { font-size: 18px; margin:0; }
+  .muted { color:#8b919e; font-size:13px; }
+  main { padding: 20px 24px; max-width: 1100px; margin:0 auto; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+           gap:12px; margin-bottom:24px; }
+  .card { background:#1d2026; border:1px solid #2a2e37; border-radius:10px; padding:14px 16px; }
+  .card .v { font-size:26px; font-weight:600; }
+  .card .l { color:#8b919e; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .grid { display:grid; grid-template-columns:2fr 1fr; gap:20px; margin-bottom:24px; }
+  .panel { background:#1d2026; border:1px solid #2a2e37; border-radius:10px; padding:16px; }
+  .panel h2 { font-size:14px; margin:0 0 12px; color:#c3c8d2; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid #2a2e37; }
+  th { color:#8b919e; font-weight:500; }
+  .tag { padding:2px 8px; border-radius:20px; font-size:12px; background:#2a2e37; }
+  .tag.unclassified { color:#8b919e; }
+  @media (max-width:760px){ .grid{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔊 sound-monitoring</h1>
+  <span class="muted" id="subtitle">noise pollution dashboard</span>
+  <span class="muted" id="updated" style="margin-left:auto"></span>
+</header>
+<main>
+  <div class="cards" id="cards"></div>
+  <div class="grid">
+    <div class="panel">
+      <h2>Background level — last 24h (dBA)</h2>
+      <canvas id="bgChart" height="120"></canvas>
+    </div>
+    <div class="panel">
+      <h2>Spike classifications</h2>
+      <canvas id="classChart" height="180"></canvas>
+    </div>
+  </div>
+  <div class="panel" style="margin-bottom:24px">
+    <h2>Spikes per day (by class) — last 14d</h2>
+    <canvas id="dayChart" height="90"></canvas>
+  </div>
+  <div class="panel">
+    <h2>Recent spikes</h2>
+    <table id="spikes"><thead><tr>
+      <th>#</th><th>Time</th><th>Peak dB</th><th>Duration</th><th>Class</th>
+    </tr></thead><tbody></tbody></table>
+  </div>
+</main>
+<script>
+const PALETTE = ["#5b8def","#f2994a","#27ae60","#eb5757","#9b51e0","#56ccf2","#8b919e"];
+const fmtTime = s => new Date(s + (s.endsWith("Z")||s.includes("+")?"":"Z")).toLocaleString();
+const fmtShort = s => new Date(s + (s.endsWith("Z")||s.includes("+")?"":"Z"))
+                       .toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
+let bgChart, classChart, dayChart;
+
+async function j(u){ const r = await fetch(u); return r.json(); }
+
+function card(l, v){ return `<div class="card"><div class="v">${v}</div><div class="l">${l}</div></div>`; }
+
+async function load(){
+  const [s, bg, cls, byDay, spikes] = await Promise.all([
+    j("/api/summary"), j("/api/background"), j("/api/classes"),
+    j("/api/spikes_by_day"), j("/api/spikes")]);
+
+  document.getElementById("cards").innerHTML = [
+    card("Spikes (24h)", s.spikes_24h ?? 0),
+    card("Spikes total", s.total_spikes ?? 0),
+    card("Classified", s.classified ?? 0),
+    card("Unclassified", s.unclassified ?? 0),
+    card("Background now", s.last_background ? s.last_background.mean_db.toFixed(1)+" dB" : "—"),
+  ].join("");
+  document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+
+  // Background line
+  const bgData = {
+    labels: bg.map(r => fmtShort(r.ts_utc)),
+    datasets: [
+      {label:"mean", data: bg.map(r=>r.mean_db), borderColor:PALETTE[0], tension:.3, pointRadius:0},
+      {label:"max", data: bg.map(r=>r.max_db), borderColor:PALETTE[1], borderDash:[4,4], tension:.3, pointRadius:0},
+    ]};
+  if (bgChart) { bgChart.data = bgData; bgChart.update(); }
+  else bgChart = new Chart(bgChart_el(), {type:"line", data:bgData,
+        options:{plugins:{legend:{labels:{color:"#c3c8d2"}}}, scales:axes()}});
+
+  // Classification doughnut
+  const clsData = {labels: cls.map(c=>c.label),
+    datasets:[{data: cls.map(c=>c.count), backgroundColor: cls.map((_,i)=>PALETTE[i%PALETTE.length])}]};
+  if (classChart){ classChart.data = clsData; classChart.update(); }
+  else classChart = new Chart(document.getElementById("classChart"),
+        {type:"doughnut", data:clsData, options:{plugins:{legend:{position:"bottom",labels:{color:"#c3c8d2"}}}}});
+
+  // Spikes per day stacked bar
+  const days = [...new Set(byDay.map(r=>r.day))];
+  const labels = [...new Set(byDay.map(r=>r.label))];
+  const dsets = labels.map((lab,i)=>({label:lab, backgroundColor:PALETTE[i%PALETTE.length],
+    data: days.map(d => { const m = byDay.find(r=>r.day===d && r.label===lab); return m?m.count:0; })}));
+  const dayData = {labels:days, datasets:dsets};
+  if (dayChart){ dayChart.data = dayData; dayChart.update(); }
+  else dayChart = new Chart(document.getElementById("dayChart"),
+        {type:"bar", data:dayData, options:{plugins:{legend:{labels:{color:"#c3c8d2"}}},
+         responsive:true, scales:{x:{stacked:true,...axisColor()}, y:{stacked:true,...axisColor()}}}});
+
+  // Recent spikes table
+  document.querySelector("#spikes tbody").innerHTML = spikes.map(s => {
+    const cls = s.classification || "unclassified";
+    return `<tr><td>${s.id}</td><td>${fmtTime(s.ts_utc)}</td>
+      <td>${s.peak_db.toFixed(1)}</td><td>${(s.duration_ms/1000).toFixed(1)}s</td>
+      <td><span class="tag ${s.classification?'':'unclassified'}">${cls}</span></td></tr>`;
+  }).join("") || `<tr><td colspan="5" class="muted">no spikes yet</td></tr>`;
+}
+function bgChart_el(){ return document.getElementById("bgChart"); }
+function axisColor(){ return {ticks:{color:"#8b919e"}, grid:{color:"#2a2e37"}}; }
+function axes(){ return {x:axisColor(), y:axisColor()}; }
+
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>

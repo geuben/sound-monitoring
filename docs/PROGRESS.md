@@ -2,6 +2,22 @@
 
 Reverse-chronological record of what has been done. Newest first.
 
+## 2026-06-14 — Phase 3b dashboard implemented
+
+- Added a read-only web dashboard (ADR 0009): Flask + waitress, Chart.js (CDN),
+  served as a second Docker container from the same image (`python -m app.web`),
+  data volume mounted read-only, port 8080.
+- Pure query layer `backend/app/queries.py` (summary, background series,
+  class breakdown, spikes-by-day, recent spikes) + 6 unit tests.
+- Page: summary cards, 24h background line, classification doughnut,
+  spikes-per-day stacked bar, recent-spikes table; 30s auto-refresh.
+- Fixed time-window queries to wrap `datetime(ts_utc)` so ISO `+00:00` timestamps
+  compare correctly against SQLite `datetime('now')`.
+- Verified: 16/16 backend tests; all routes + HTML via Flask test client; full
+  Docker path (rebuilt image, ran dashboard container against a read-only seeded
+  volume, curled `/api/summary` and `/`).
+- **Pending**: deploy on the Pi (comes up with the same `docker compose up`).
+
 ## 2026-06-14 — Phase 3 backend (ingestion + storage + classify) implemented
 
 - New `backend/` service (ADR 0008): single Python process, Dockerized for the Pi.

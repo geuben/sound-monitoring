@@ -27,7 +27,20 @@ See [../docs/adr/0008-backend-ingestion.md](../docs/adr/0008-backend-ingestion.m
 docker compose up -d --build
 docker compose logs -f
 ```
+This starts two containers from one image: **ingester** (MQTT → SQLite +
+Telegram) and **dashboard** (read-only web UI on **http://<pi-ip>:8080**).
 The SQLite DB is written to `./data/sound.db` on the host — back up that directory.
+
+## Dashboard
+
+A read-only Flask + Chart.js page (ADR 0009) showing summary cards, the 24h
+background level, the spike classification breakdown, spikes-per-day, and a recent
+spikes table (auto-refreshes every 30 s). Run standalone for development:
+
+```bash
+DB_PATH=./data/sound.db WEB_PORT=8080 python -m app.web   # http://localhost:8080
+```
+It's unauthenticated and intended for the LAN — add auth/TLS before exposing it.
 
 ## Run (locally, for development)
 

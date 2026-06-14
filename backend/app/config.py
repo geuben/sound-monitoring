@@ -23,6 +23,10 @@ class Config:
     # Storage
     db_path: str = os.getenv("DB_PATH", "/data/sound.db")
 
+    # Dashboard web server
+    web_host: str = os.getenv("WEB_HOST", "0.0.0.0")
+    web_port: int = int(os.getenv("WEB_PORT", "8080"))
+
     # Telegram
     telegram_token: Optional[str] = os.getenv("TELEGRAM_TOKEN") or None
     telegram_chat_id: Optional[str] = os.getenv("TELEGRAM_CHAT_ID") or None

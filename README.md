@@ -5,8 +5,9 @@ a rolling **background sound level** and detects **loud spikes** (level + durati
 
 Status: **Phase 3** — the node publishes over **MQTT** and is **configurable
 remotely** (Phases 1–2); a **backend** ([backend/](backend/)) ingests the stream
-into **SQLite** and sends **Telegram** notifications to label spikes by type
-(motorbike / car / siren / …). See [docs/TASKS.md](docs/TASKS.md) for what's next.
+into **SQLite**, sends **Telegram** notifications to label spikes by type
+(motorbike / car / siren / …), and serves a **web dashboard**. See
+[docs/TASKS.md](docs/TASKS.md) for what's next.
 
 ## Hardware
 
