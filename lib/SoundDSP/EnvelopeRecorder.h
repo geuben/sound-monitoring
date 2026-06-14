@@ -26,7 +26,8 @@ class EnvelopeRecorder {
 public:
     static const uint32_t kBinMs = 250;      // 4 Hz envelope
     static const size_t kCapacity = 512;     // ~128 s of 250 ms bins
-    static const uint32_t kPreRollMs = 10000;  // history captured before an event
+    static const uint32_t kPreRollMs = 10000;     // history captured before an event
+    static const uint32_t kMaxWindowMs = 120000;  // cap on total snapshot window
 
     // Feed one dBA sample at time nowMs. Completed bins are flushed to the ring
     // as the clock advances past them.

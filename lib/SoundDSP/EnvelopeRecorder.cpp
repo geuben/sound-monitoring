@@ -37,6 +37,9 @@ uint8_t EnvelopeRecorder::byteAt(size_t i) const {
 void EnvelopeRecorder::snapshot(uint32_t startMs, uint32_t nowMs,
                                 EnvelopeWindow& out) const {
     uint32_t windowStart = startMs > kPreRollMs ? startMs - kPreRollMs : 0;
+    // Cap the total window to the trailing kMaxWindowMs so the payload stays bounded.
+    uint32_t capStart = nowMs > kMaxWindowMs ? nowMs - kMaxWindowMs : 0;
+    if (capStart > windowStart) windowStart = capStart;
     out.count = 0;
     out.hz = 1000 / kBinMs;
     out.t0Ms = 0;
