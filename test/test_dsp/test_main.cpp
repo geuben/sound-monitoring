@@ -3,6 +3,7 @@
 
 #include "SpikeDetector.h"
 #include "BackgroundLevel.h"
+#include "EnvelopeCodec.h"
 
 static SpikeConfig makeCfg() {
     return SpikeConfig{
@@ -60,6 +61,15 @@ void test_relative_threshold_triggers_above_floor() {
     TEST_ASSERT_TRUE(d.isSpiking());
 }
 
+// ---- EnvelopeCodec ----------------------------------------------------------
+
+void test_env_encode_scales_and_clamps() {
+    TEST_ASSERT_EQUAL_UINT8(0u, envEncode(30.0f));    // floor of range
+    TEST_ASSERT_EQUAL_UINT8(100u, envEncode(80.0f));  // (80-30)*2
+    TEST_ASSERT_EQUAL_UINT8(0u, envEncode(20.0f));    // below range -> clamp low
+    TEST_ASSERT_EQUAL_UINT8(255u, envEncode(200.0f)); // above range -> clamp high
+}
+
 // ---- BackgroundLevel --------------------------------------------------------
 
 void test_baseline_nan_until_first_sample() {
@@ -99,6 +109,7 @@ void test_empty_window_reports_zero_count() {
 
 int main(int, char**) {
     UNITY_BEGIN();
+    RUN_TEST(test_env_encode_scales_and_clamps);
     RUN_TEST(test_no_spike_below_floor);
     RUN_TEST(test_spike_emitted_with_peak_and_duration);
     RUN_TEST(test_short_spike_discarded);
