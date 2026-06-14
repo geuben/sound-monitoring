@@ -5,6 +5,7 @@
 #include "BackgroundLevel.h"
 #include "EnvelopeCodec.h"
 #include "Base64.h"
+#include "EnvelopeRecorder.h"
 
 static SpikeConfig makeCfg() {
     return SpikeConfig{
@@ -81,6 +82,18 @@ void test_base64_encodes_bytes() {
     TEST_ASSERT_EQUAL_STRING("AGT/", base64Encode(data, 3).c_str());
 }
 
+// ---- EnvelopeRecorder -------------------------------------------------------
+
+void test_recorder_maxhold_keeps_loudest_in_bin() {
+    EnvelopeRecorder rec;  // 250 ms bins, 4 Hz
+    rec.addSample(60.0f, 0);
+    rec.addSample(85.0f, 100);  // loudest sample in bin 0
+    rec.addSample(70.0f, 200);
+    rec.addSample(55.0f, 250);  // crosses into bin 1 -> flushes bin 0
+    TEST_ASSERT_EQUAL_UINT32(1u, rec.count());
+    TEST_ASSERT_EQUAL_UINT8(envEncode(85.0f), rec.byteAt(0));
+}
+
 // ---- BackgroundLevel --------------------------------------------------------
 
 void test_baseline_nan_until_first_sample() {
@@ -123,6 +136,7 @@ int main(int, char**) {
     RUN_TEST(test_env_encode_scales_and_clamps);
     RUN_TEST(test_env_decode_inverts_encode);
     RUN_TEST(test_base64_encodes_bytes);
+    RUN_TEST(test_recorder_maxhold_keeps_loudest_in_bin);
     RUN_TEST(test_no_spike_below_floor);
     RUN_TEST(test_spike_emitted_with_peak_and_duration);
     RUN_TEST(test_short_spike_discarded);
