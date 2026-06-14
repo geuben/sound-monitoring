@@ -14,3 +14,7 @@ inline uint8_t envEncode(float dBA) {
     if (steps > 255.0f) return 255;
     return static_cast<uint8_t>(steps);
 }
+
+inline float envDecode(uint8_t b) {
+    return 30.0f + b / 2.0f;
+}
