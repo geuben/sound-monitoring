@@ -1,13 +1,25 @@
 # sound-monitoring
 
-Remote sensing node for measuring **noise pollution from motorcycles**. It reports
-a rolling **background sound level** and detects **loud spikes** (level + duration).
+Roadside noise-pollution monitor. A D1 mini (ESP8266) + SEN0232 microphone measures
+ambient dBA continuously, detects loud spikes (motorcycles, sirens, horns), and
+publishes over MQTT. A Raspberry Pi backend ingests the stream into SQLite, sends
+**Telegram** notifications for each spike so you can tap to classify it, and serves
+a **web dashboard** with 24 h trends and classification breakdowns.
 
-Status: **Phase 3** — the node publishes over **MQTT** and is **configurable
-remotely** (Phases 1–2); a **backend** ([backend/](backend/)) ingests the stream
-into **SQLite**, sends **Telegram** notifications to label spikes by type
-(motorbike / car / siren / …), and serves a **web dashboard**. See
-[docs/TASKS.md](docs/TASKS.md) for what's next.
+## Architecture
+
+```mermaid
+flowchart LR
+    mic["SEN0232\nmicrophone"] --> node["D1 mini\nESP8266"]
+    node -->|"MQTT sound/#\nWi-Fi · QoS 1"| broker["Mosquitto\nRaspberry Pi"]
+    broker --> ingester["ingester\nPython · Docker"]
+    ingester --> db[("SQLite\nsound.db")]
+    db --> dashboard["dashboard\nFlask · :8080"]
+    ingester -->|spike notify| tg["Telegram bot"]
+    tg -->|classify tap| ingester
+    dashboard --> browser["browser"]
+    tg --> phone["phone"]
+```
 
 ## Hardware
 
@@ -94,7 +106,9 @@ lib/SoundDSP/           framework-agnostic DSP (unit-tested on host)
   SpikeDetector.*       transient loud-event detection
 lib/NodeConfig/         runtime config struct + bounds/validation (unit-tested)
 test/                   Unity unit tests (test_dsp, test_config)
-docs/                   PROGRESS, TASKS, and ADRs
+backend/                Python ingester + dashboard (Docker, runs on the Pi)
+hardware/housing/       parametric OpenSCAD enclosure (pole-mounted, rain-exposed)
+docs/                   ADRs and progress log
 ```
 
 ## Calibration

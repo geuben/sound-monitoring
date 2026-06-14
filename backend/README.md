@@ -1,4 +1,4 @@
-# sound-monitoring backend (Phase 3)
+# sound-monitoring backend
 
 Ingestion + storage + tap-to-classify for the sound-monitoring node. A single
 Python service (Dockerized, runs on the Raspberry Pi alongside the MQTT broker):
@@ -46,7 +46,7 @@ It's unauthenticated and intended for the LAN — add auth/TLS before exposing i
 
 ```bash
 pip install -r requirements.txt
-MQTT_HOST=192.168.88.215 MQTT_USER=mqtt MQTT_PASS=... \
+MQTT_HOST=<broker-ip> MQTT_USER=mqtt MQTT_PASS=... \
   DB_PATH=./data/sound.db python -m app.main
 pytest -q     # unit tests (parsing + db)
 ```
@@ -55,7 +55,7 @@ pytest -q     # unit tests (parsing + db)
 
 | Var | Default | Notes |
 |-----|---------|-------|
-| `MQTT_HOST` / `MQTT_PORT` | `192.168.88.215` / `1883` | broker |
+| `MQTT_HOST` / `MQTT_PORT` | — / `1883` | broker hostname or IP |
 | `MQTT_USER` / `MQTT_PASS` | — | broker auth (optional) |
 | `TOPIC_PREFIX` | `sound` | subscribes to `<prefix>/#` |
 | `DB_PATH` | `/data/sound.db` | SQLite file (mounted volume) |
