@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -9,6 +10,11 @@ from .config import Config
 from .db import Db
 from .mqtt_ingest import Ingester
 from .telegram_bot import TelegramBot
+
+# Close open rows whose completion never arrived (ADR 0011): sweep every 5 min,
+# flagging rows still open after 5 min as 'incomplete'.
+SWEEP_INTERVAL_S = 300
+STALE_OPEN_AGE_S = 300
 
 logging.basicConfig(
     level=logging.INFO,
@@ -39,11 +45,24 @@ def main() -> None:
         log.warning("telegram disabled (no token/chat id) — storing only")
 
     def on_spike(spike_id: int, parsed: dict) -> None:
-        if bot and cfg.should_notify(parsed["peak_db"]):
+        # Fired at onset (parsed["phase"] == "start"): notify while ongoing.
+        if bot and cfg.should_notify(parsed.get("trigger_db", 0.0)):
             ts_local = datetime.now(display_tz).strftime("%H:%M:%S %Z")
-            bot.notify_spike(spike_id, peak_db=parsed["peak_db"],
-                             duration_ms=parsed["duration_ms"],
-                             baseline_db=parsed["baseline_db"], ts_local=ts_local)
+            bot.notify_onset(spike_id, baseline_db=parsed["baseline_db"],
+                             trigger_db=parsed["trigger_db"], ts_local=ts_local)
+
+    stop_sweep = threading.Event()
+
+    def sweep_loop() -> None:
+        while not stop_sweep.wait(SWEEP_INTERVAL_S):
+            try:
+                n = db.sweep_stale_open(STALE_OPEN_AGE_S)
+                if n:
+                    log.info("swept %d stale-open spike(s) -> incomplete", n)
+            except Exception:
+                log.exception("stale-open sweep failed")
+
+    threading.Thread(target=sweep_loop, daemon=True, name="stale-sweep").start()
 
     ingester = Ingester(cfg, db, on_spike=on_spike)
     try:
@@ -51,6 +70,7 @@ def main() -> None:
     except KeyboardInterrupt:
         log.info("shutting down")
     finally:
+        stop_sweep.set()
         if bot:
             bot.stop()
         ingester.stop()

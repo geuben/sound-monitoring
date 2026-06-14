@@ -47,14 +47,7 @@ class Ingester:
             return
         try:
             if parsed["kind"] == KIND_SPIKE:
-                spike_id = self._db.insert_spike(
-                    node_id=parsed["node"], peak_db=parsed["peak_db"],
-                    baseline_db=parsed["baseline_db"],
-                    duration_ms=parsed["duration_ms"],
-                    device_t_ms=parsed["device_t_ms"], v=parsed["v"])
-                log.info("stored spike #%d peak=%.1f", spike_id, parsed["peak_db"])
-                if self._on_spike:
-                    self._on_spike(spike_id, parsed)
+                self._handle_spike(parsed)
             elif parsed["kind"] == KIND_BACKGROUND:
                 self._db.insert_background(
                     node_id=parsed["node"], mean_db=parsed["mean_db"],
@@ -64,6 +57,30 @@ class Ingester:
                 log.debug("stored background mean=%.1f", parsed["mean_db"])
         except Exception:  # never let a bad message kill the loop
             log.exception("failed to store message on %s", msg.topic)
+
+    def _handle_spike(self, parsed: dict) -> None:
+        """Two-phase events (ADR 0011): the onset opens a row and notifies (the
+        event is still ongoing); the completion fills in peak/duration/envelope."""
+        phase = parsed.get("phase")
+        node, eid = parsed["node"], parsed["eid"]
+        if phase == "start":
+            self._db.insert_open_spike(
+                node_id=node, eid=eid, baseline_db=parsed["baseline_db"],
+                device_t_ms=parsed["device_t_ms"], v=parsed["v"])
+            row = self._db.get_spike_by_eid(node, eid)
+            spike_id = row["id"] if row else None
+            log.info("spike onset #%s eid=%s", spike_id, eid)
+            if self._on_spike and spike_id is not None:
+                self._on_spike(spike_id, parsed)
+        elif phase == "end":
+            spike_id = self._db.complete_spike(
+                node_id=node, eid=eid, peak_db=parsed["peak_db"],
+                baseline_db=parsed["baseline_db"],
+                duration_ms=parsed["duration_ms"], envelope=parsed["envelope"],
+                env_hz=parsed["env_hz"], env_t0_ms=parsed["env_t0_ms"],
+                device_t_ms=parsed["device_t_ms"], v=parsed["v"])
+            log.info("spike complete #%s peak=%.1f dur=%dms", spike_id,
+                     parsed["peak_db"], parsed["duration_ms"])
 
     def run_forever(self) -> None:
         self._client.connect(self._cfg.mqtt_host, self._cfg.mqtt_port, keepalive=60)

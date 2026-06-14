@@ -49,11 +49,13 @@ class TelegramBot:
                 for i in range(0, len(buttons), self._per_row)]
         return {"inline_keyboard": rows}
 
-    def notify_spike(self, spike_id: int, *, peak_db: float, duration_ms: int,
-                     baseline_db: float, ts_local: str) -> None:
-        text = (f"\U0001F50A Spike #{spike_id}\n"
-                f"peak {peak_db:.1f} dB  •  {duration_ms/1000:.1f}s  "
-                f"(baseline {baseline_db:.1f} dB)\n{ts_local}\n\nClassify:")
+    def notify_onset(self, spike_id: int, *, baseline_db: float,
+                     trigger_db: float, ts_local: str) -> None:
+        """Fired at event onset (ADR 0011): the source is still passing, so this is
+        the best moment to ask for a classification."""
+        text = (f"\U0001F50A Spike #{spike_id} — ongoing\n"
+                f"~{trigger_db:.1f} dB now  (baseline {baseline_db:.1f} dB)\n"
+                f"{ts_local}\n\nClassify:")
         try:
             self._post("sendMessage", {
                 "chat_id": self._chat_id,

@@ -54,7 +54,7 @@
   <div class="panel">
     <h2>Recent spikes</h2>
     <table id="spikes"><thead><tr>
-      <th>#</th><th>Time</th><th>Peak dB</th><th>Duration</th><th>Class</th>
+      <th>#</th><th>Time</th><th>Peak dB</th><th>Duration</th><th>Shape</th><th>Class</th>
     </tr></thead><tbody></tbody></table>
   </div>
 </main>
@@ -114,11 +114,27 @@ async function load(){
 
   // Recent spikes table
   document.querySelector("#spikes tbody").innerHTML = spikes.map(s => {
-    const cls = s.classification || "unclassified";
+    const cls = s.classification || (s.status === "open" ? "pending" : "unclassified");
+    const peak = s.peak_db != null ? s.peak_db.toFixed(1) : "—";
+    const dur = s.duration_ms != null ? (s.duration_ms/1000).toFixed(1)+"s" : "—";
     return `<tr><td>${s.id}</td><td>${fmtTime(s.ts_utc)}</td>
-      <td>${s.peak_db.toFixed(1)}</td><td>${(s.duration_ms/1000).toFixed(1)}s</td>
+      <td>${peak}</td><td>${dur}</td><td>${sparkline(s.envelope)}</td>
       <td><span class="tag ${s.classification?'':'unclassified'}">${cls}</span></td></tr>`;
-  }).join("") || `<tr><td colspan="5" class="muted">no spikes yet</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="muted">no spikes yet</td></tr>`;
+}
+
+// Inline SVG sparkline of the event envelope (ADR 0011); empty for open rows.
+function sparkline(env){
+  if(!env || !env.length) return "";
+  const w=120, h=24, pad=2;
+  const lo=Math.min(...env), hi=Math.max(...env), span=(hi-lo)||1;
+  const pts=env.map((v,i)=>{
+    const x=pad+(i/(env.length-1||1))*(w-2*pad);
+    const y=h-pad-((v-lo)/span)*(h-2*pad);
+    return x.toFixed(1)+","+y.toFixed(1);
+  }).join(" ");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`+
+         `<polyline fill="none" stroke="#5b8def" stroke-width="1.5" points="${pts}"/></svg>`;
 }
 function bgChart_el(){ return document.getElementById("bgChart"); }
 function axisColor(){ return {ticks:{color:"#8b919e"}, grid:{color:"#2a2e37"}}; }
