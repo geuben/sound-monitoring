@@ -3,3 +3,6 @@
 *.bin
 *.elf
 .DS_Store
+
+# Secrets — Wi-Fi/MQTT credentials. Copy secrets.h.example to secrets.h locally.
+src/secrets.h

@@ -31,6 +31,10 @@ public:
 
     bool isSpiking() const { return spiking_; }
 
+    // Apply new thresholds at runtime (ADR 0006). Safe mid-spike: the active
+    // spike continues to use the baseline it captured at start.
+    void setConfig(const SpikeConfig& cfg) { cfg_ = cfg; }
+
 private:
     float enterThreshold(float baselineDb) const;
 

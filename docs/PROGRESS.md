@@ -2,6 +2,32 @@
 
 Reverse-chronological record of what has been done. Newest first.
 
+## 2026-06-14 — Phase 2 (MQTT + remote config) implemented, awaiting creds
+
+- Added MQTT delivery and remote runtime configuration (ADR 0006, ADR 0007).
+- `lib/NodeConfig/`: framework-agnostic runtime config struct with bounds +
+  `validateConfig`/`clampConfig`. 4 native unit tests (all pass).
+- `lib/SoundDSP/`: added `setConfig()` to `SpikeDetector` and `BackgroundLevel`
+  for live reconfiguration without reboot.
+- `src/comms.*`: Wi-Fi + PubSubClient transport — non-blocking reconnect with
+  backoff, retained Last-Will (`status` online/offline), generic pub/sub, and a
+  16-message offline ring buffer flushed on reconnect.
+- `src/storage.*`: LittleFS persistence + JSON (de)serialization of NodeConfig.
+- `src/main.cpp`: rewired to publish over MQTT (topics per ADR 0007, `v` schema
+  field); loads config from flash over compile-time defaults; handles inbound
+  `config/set` (overlay → clamp → apply → persist → echo retained `config`).
+- `src/secrets.h(.example)`: Wi-Fi/broker credentials, gitignored. A placeholder
+  `secrets.h` exists locally so the firmware compiles.
+- `config.h`: calibration/background/spike values are now runtime *defaults*;
+  added `SCHEMA_VERSION`.
+- Verified: `pio test -e native` → **12/12 pass** (8 DSP + 4 config);
+  `pio run -e d1_mini` builds clean (RAM 36.7%, Flash 31.4%).
+- **Flashed and verified live** against the broker (192.168.88.215:1883):
+  retained `status=online` and `config` on connect, `background` at 60 s
+  (mean ~34–37 dBA), and a `config/set` round-trip (spike_floor 70→75, offset
+  -10.8→-9.9) applied live + persisted + echoed on retained `config`. Restored
+  node to documented indoor calibration (-10.8 / floor 70) afterwards.
+
 ## 2026-06-14 — Phase 1 sensing node implemented
 
 - Scaffolded PlatformIO project for Wemos D1 mini (`espressif8266` / `d1_mini`)

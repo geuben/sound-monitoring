@@ -29,6 +29,13 @@ public:
     // Current EMA baseline. NaN until the first non-spike sample arrives.
     float baseline() const { return baselineInit_ ? baseline_ : NAN; }
 
+    // Apply new smoothing/reporting parameters at runtime (ADR 0006). The
+    // current baseline and in-progress window are preserved.
+    void setConfig(float emaAlpha, uint32_t reportIntervalMs) {
+        alpha_ = emaAlpha;
+        reportIntervalMs_ = reportIntervalMs;
+    }
+
     bool reportReady(uint32_t nowMs) const;
 
     // Returns the window summary and resets the accumulator. Call when

@@ -3,8 +3,9 @@
 Remote sensing node for measuring **noise pollution from motorcycles**. It reports
 a rolling **background sound level** and detects **loud spikes** (level + duration).
 
-This repo currently contains **Phase 1: the standalone sensing node**. MQTT
-delivery is Phase 2 (see [docs/TASKS.md](docs/TASKS.md)).
+Status: **Phase 2** — the node publishes over **MQTT** and is **configurable
+remotely**. (Phase 1 was the standalone sensing pipeline.) See
+[docs/TASKS.md](docs/TASKS.md) for what's next.
 
 ## Hardware
 
@@ -24,50 +25,80 @@ delivery is Phase 2 (see [docs/TASKS.md](docs/TASKS.md)).
 The D1 mini's onboard 220k/100k divider scales the 0–3.2 V input into the
 ESP8266's 0–1.0 V ADC. The SEN0232's max output (2.6 V) sits comfortably in range.
 
-## Build & flash
+## Configure & build
 
-This is a [PlatformIO](https://platformio.org/) project.
+This is a [PlatformIO](https://platformio.org/) project. First set credentials:
+
+```bash
+cp src/secrets.h.example src/secrets.h   # then edit src/secrets.h (gitignored)
+```
+Fill in your Wi-Fi SSID/password and MQTT broker host/port (and username/password
+if the broker needs them). TLS is not yet supported — use a plain-TCP listener
+(port 1883) for now.
 
 ```bash
 pip3 install platformio        # if not already installed
+pio test -e native             # run host-side unit tests (DSP + config)
 pio run                        # build firmware
 pio run -t upload              # flash the D1 mini
-pio device monitor             # watch output (115200 baud)
-pio test -e native             # run host-side DSP unit tests
+pio device monitor             # watch boot/diagnostic output (115200 baud)
 ```
 
-## Output format (Phase 1)
+## MQTT topics (ADR 0007)
 
-One line per message: `<topic> <json>`. The topics mirror the future MQTT topics,
-so the Phase 2 bridge is a drop-in. Examples:
+All under `sound/<node>` (node id = `NODE_ID`). Payloads are JSON with a schema
+version `v`.
+
+| Topic | Retained | Description |
+|-------|----------|-------------|
+| `sound/<node>/background` | no  | every 60 s: mean/min/max noise floor (spikes excluded) |
+| `sound/<node>/spike`      | no  | one per spike: peak level, baseline, duration |
+| `sound/<node>/status`     | yes | `online` / `offline` (Last-Will) |
+| `sound/<node>/config`     | yes | current effective config |
+| `sound/<node>/config/set` | —   | publish here to change config remotely |
 
 ```
-sound/node-01/background {"node":"node-01","type":"background","t_ms":60050,"mean_db":48.3,"min_db":44.1,"max_db":58.0,"samples":1180,"window_ms":60000}
-sound/node-01/spike {"node":"node-01","type":"spike","t_ms":83120,"peak_db":92.4,"baseline_db":48.5,"duration_ms":2600}
+sound/node-01/background {"v":1,"node":"node-01","type":"background","mean_db":37.1,"min_db":32.7,"max_db":54.9,"samples":1201,"window_ms":60000}
+sound/node-01/spike {"v":1,"node":"node-01","type":"spike","peak_db":92.4,"baseline_db":37.0,"duration_ms":2600}
 ```
 
-- **background** — emitted every 60 s; mean/min/max of the quiet noise floor
-  (spike samples excluded).
-- **spike** — emitted when a transient loud event ends; carries its peak level,
-  the baseline it stood out from, and how long it lasted.
+## Remote configuration (ADR 0006)
+
+Publish a partial JSON object to `sound/<node>/config/set`; recognised fields are
+clamped to safe bounds, applied live (no reboot), persisted to flash, and echoed
+on the retained `config` topic. Example — recalibrate and raise the spike floor:
+
+```bash
+mosquitto_pub -h <broker> -t sound/node-01/config/set \
+  -m '{"cal_offset_db":-9.5,"spike_floor_db":80}'
+```
+
+Configurable fields: `cal_offset_db`, `adc_fullscale_v`, `ema_alpha`, `report_ms`,
+`spike_rel_db`, `spike_floor_db`, `spike_hyst_db`, `spike_min_ms`. Compile-time
+defaults are in [src/config.h](src/config.h).
 
 ## Project layout
 
 ```
 platformio.ini          build config (d1_mini + native test env)
 src/
-  config.h              all tunable constants (calibration, thresholds)
-  main.cpp              Arduino glue: ADC read, JSON output, publish() seam
+  config.h              compile-time defaults + non-tunable constants
+  secrets.h(.example)   Wi-Fi / MQTT credentials (secrets.h is gitignored)
+  main.cpp              sensing pipeline + MQTT wiring + config handling
+  comms.*               Wi-Fi + MQTT transport (reconnect, LWT, offline buffer)
+  storage.*             LittleFS persistence + config JSON (de)serialization
 lib/SoundDSP/           framework-agnostic DSP (unit-tested on host)
   BackgroundLevel.*     rolling baseline + windowed background summary
   SpikeDetector.*       transient loud-event detection
-test/test_dsp/          Unity unit tests for the DSP
+lib/NodeConfig/         runtime config struct + bounds/validation (unit-tested)
+test/                   Unity unit tests (test_dsp, test_config)
 docs/                   PROGRESS, TASKS, and ADRs
 ```
 
 ## Calibration
 
-Defaults are nominal. To calibrate, compare `mean_db` against a reference SPL
-meter (or a phone app) in a steady environment and adjust `DBA_CALIBRATION_OFFSET`
-(and, if needed, `ADC_FULLSCALE_VOLTS`) in [src/config.h](src/config.h). See
-[ADR 0002](docs/adr/0002-dba-conversion.md).
+Compare `mean_db` against a reference SPL meter (or phone app) in a steady
+environment and set `cal_offset_db` — either via `config/set` over MQTT (no
+re-flash) or as the `DBA_CALIBRATION_OFFSET` default in
+[src/config.h](src/config.h). See [ADR 0002](docs/adr/0002-dba-conversion.md).
+Note the current offset (−10.8) was set indoors and must be redone outdoors.

@@ -12,6 +12,14 @@
 // ---- Serial ----------------------------------------------------------------
 #define SERIAL_BAUD 115200
 
+// ---- Payload schema version (ADR 0007) -------------------------------------
+#define SCHEMA_VERSION 1
+
+// NOTE: From Phase 2, the calibration, background, and spike values below are the
+// compile-time *defaults*. At boot they seed a runtime NodeConfig which can be
+// overridden from flash and changed remotely over MQTT (ADR 0006). Sampling rate,
+// ADC scale constants, node id and serial baud remain compile-time only.
+
 // ---- ADC -> dBA conversion (see docs/adr/0002-dba-conversion.md) ------------
 // Wemos D1 mini A0: 10-bit ADC (0..1023). The board's onboard 220k/100k divider
 // scales an external 0..3.2V range into the ESP8266's 0..1.0V ADC.

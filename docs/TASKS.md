@@ -30,19 +30,26 @@ node is mounted in its real outdoor roadside position, re-do these in situ:
 - [ ] Consider wind noise / mic wind protection affecting both baseline and spikes
 - [ ] **Field-tune spike thresholds** against real motorcycle pass-bys
 
-## Phase 2 — MQTT delivery
-- [ ] Wi-Fi connection management (credentials, reconnect)
-- [ ] MQTT client; replace the `publish()` body in `src/main.cpp`
-- [ ] Topic/QoS/retain scheme + Last Will & Testament for offline detection
-- [ ] Buffer/queue spikes & reports across brief network drops
-- [ ] Decide payload schema versioning (add `v` field?)
+## Phase 2 — MQTT delivery (ADR 0007)
+- [x] Wi-Fi connection management (auto-reconnect) — `src/comms.*`
+- [x] MQTT client (PubSubClient); `publish()` now goes over MQTT
+- [x] Topic/QoS/retain scheme + retained Last-Will (`status` online/offline)
+- [x] Buffer/queue spikes & reports across brief network drops (16-msg ring)
+- [x] Payload schema versioning (`v` field)
+- [x] Fill `src/secrets.h`, flash, verify publish against live broker (status/config
+      retained, background @60s, sane dBA) — done 2026-06-14
+- [ ] Confirm offline-buffer flush behaviour against the live broker (force a drop)
+- [ ] TLS support (port 8883 + cert/fingerprint) — deferred; needed if broker requires it
 
 ### Remote runtime config (ADR 0006) — so outdoor recalibration needs no laptop
-- [ ] Refactor `config.h` `#define`s into a runtime `Config` struct (defaults = current values)
-- [ ] Persist `Config` to flash (LittleFS); load on boot, fall back to defaults
-- [ ] Subscribe to `sound/<node>/config/set`; validate (range-check) before apply+save
-- [ ] Publish current config to retained topic `sound/<node>/config`
-- [ ] Add DSP `setConfig()` (or rebuild) for live apply without reboot
+- [x] Runtime `NodeConfig` struct (defaults seeded from `config.h`) — `lib/NodeConfig`
+- [x] Persist to flash (LittleFS), load on boot, fall back to defaults — `src/storage.*`
+- [x] Subscribe to `config/set`; clamp to safe bounds before apply+save
+- [x] Publish current config to retained `config` topic
+- [x] DSP `setConfig()` for live apply without reboot
+- [x] Native unit tests for config validate/clamp (4 tests)
+- [x] Verify a remote `config/set` round-trip against the live broker — clamp,
+      live-apply, persist, retained echo all confirmed 2026-06-14
 - [ ] OTA firmware updates (ArduinoOTA) for code changes — separate from config
 
 ## Phase 3+ — backend / analysis (future)

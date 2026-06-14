@@ -2,36 +2,60 @@
 #include <ArduinoJson.h>
 
 #include "config.h"
+#include "secrets.h"
+#include "NodeConfig.h"
 #include "BackgroundLevel.h"
 #include "SpikeDetector.h"
+#include "comms.h"
+#include "storage.h"
 
 // -----------------------------------------------------------------------------
-// Phase 1: standalone sensing node.
+// Phase 2: networked sensing node.
 //
-// Reads the DFRobot SEN0232 analog output on A0, converts to dBA, maintains a
-// rolling background level, and detects loud spikes (e.g. passing motorcycles).
-// Results are emitted as one JSON object per line on Serial. The publish() seam
-// below is where the Phase 2 MQTT client will plug in unchanged.
+// Same sensing pipeline as Phase 1 (ADC -> dBA -> background/spike DSP), now
+// publishing over MQTT and accepting remote configuration. Runtime-tunable
+// parameters live in a NodeConfig (ADR 0006): seeded from config.h defaults,
+// loaded from flash, and updatable via the sound/<node>/config/set topic.
 // -----------------------------------------------------------------------------
 
-static BackgroundLevel g_background(BASELINE_EMA_ALPHA,
-                                    BACKGROUND_REPORT_INTERVAL_MS);
-static SpikeDetector g_spikes(SpikeConfig{
+// ---- Topics (ADR 0007) ----
+#define TOPIC_BASE        "sound/" NODE_ID
+#define TOPIC_BACKGROUND  TOPIC_BASE "/background"
+#define TOPIC_SPIKE       TOPIC_BASE "/spike"
+#define TOPIC_STATUS      TOPIC_BASE "/status"      // retained: online/offline (LWT)
+#define TOPIC_CONFIG      TOPIC_BASE "/config"      // retained: current effective config
+#define TOPIC_CONFIG_SET  TOPIC_BASE "/config/set"  // inbound: partial config updates
+
+static NodeConfig g_cfg = {
+    DBA_CALIBRATION_OFFSET,
+    ADC_FULLSCALE_VOLTS,
+    BASELINE_EMA_ALPHA,
+    BACKGROUND_REPORT_INTERVAL_MS,
     SPIKE_RELATIVE_THRESHOLD_DB,
     SPIKE_ABSOLUTE_FLOOR_DB,
     SPIKE_HYSTERESIS_DB,
     SPIKE_MIN_DURATION_MS,
-});
+};
 
+static BackgroundLevel g_background(g_cfg.emaAlpha, g_cfg.reportMs);
+static SpikeDetector g_spikes(SpikeConfig{
+    g_cfg.spikeRelDb, g_cfg.spikeFloorDb, g_cfg.spikeHystDb, g_cfg.spikeMinMs});
+static Comms g_comms;
 static uint32_t g_lastSampleMs = 0;
 
-// Convert a raw 10-bit ADC reading to dBA using the SEN0232 transfer function.
-static float adcToDba(int raw) {
-    float volts = (raw / ADC_MAX) * ADC_FULLSCALE_VOLTS;
-    return volts * SEN0232_DB_PER_VOLT + DBA_CALIBRATION_OFFSET;
+// Push the current g_cfg into the live DSP objects.
+static void applyConfigToDsp() {
+    g_spikes.setConfig(SpikeConfig{
+        g_cfg.spikeRelDb, g_cfg.spikeFloorDb, g_cfg.spikeHystDb, g_cfg.spikeMinMs});
+    g_background.setConfig(g_cfg.emaAlpha, g_cfg.reportMs);
+    // calOffsetDb / adcFullscaleV are read live in adcToDba().
 }
 
-// Read A0 a few times and average to knock down ADC jitter.
+static float adcToDba(int raw) {
+    float volts = (raw / ADC_MAX) * g_cfg.adcFullscaleV;
+    return volts * SEN0232_DB_PER_VOLT + g_cfg.calOffsetDb;
+}
+
 static float readDba() {
     const int kOversample = 4;
     long acc = 0;
@@ -39,15 +63,21 @@ static float readDba() {
     return adcToDba(static_cast<int>(acc / kOversample));
 }
 
-// Phase 1: print to Serial. Phase 2: replace body with mqtt.publish(topic, payload).
-static void publish(const char* topic, const String& payload) {
-    Serial.print(topic);
-    Serial.print(' ');
-    Serial.println(payload);
+// Publish the current effective config to the retained config topic.
+static void publishConfig() {
+    JsonDocument doc;
+    JsonObject root = doc.to<JsonObject>();
+    root["v"] = SCHEMA_VERSION;
+    root["node"] = NODE_ID;
+    configToJson(g_cfg, root["cfg"].to<JsonObject>());
+    String out;
+    serializeJson(doc, out);
+    g_comms.publish(TOPIC_CONFIG, out.c_str(), /*retained=*/true, /*queue=*/false);
 }
 
 static void publishBackground(const BackgroundReport& r) {
     JsonDocument doc;
+    doc["v"] = SCHEMA_VERSION;
     doc["node"] = NODE_ID;
     doc["type"] = "background";
     doc["t_ms"] = millis();
@@ -58,11 +88,12 @@ static void publishBackground(const BackgroundReport& r) {
     doc["window_ms"] = r.windowMs;
     String out;
     serializeJson(doc, out);
-    publish("sound/" NODE_ID "/background", out);
+    g_comms.publish(TOPIC_BACKGROUND, out.c_str(), false, /*queue=*/true);
 }
 
 static void publishSpike(const SpikeEvent& e) {
     JsonDocument doc;
+    doc["v"] = SCHEMA_VERSION;
     doc["node"] = NODE_ID;
     doc["type"] = "spike";
     doc["t_ms"] = millis();
@@ -71,26 +102,73 @@ static void publishSpike(const SpikeEvent& e) {
     doc["duration_ms"] = e.durationMs;
     String out;
     serializeJson(doc, out);
-    publish("sound/" NODE_ID "/spike", out);
+    g_comms.publish(TOPIC_SPIKE, out.c_str(), false, /*queue=*/true);
+}
+
+// Handle an inbound config/set message: overlay, clamp to safe bounds, apply,
+// persist, and echo the new effective config.
+static void handleConfigSet(const char* payload) {
+    JsonDocument doc;
+    if (deserializeJson(doc, payload)) {
+        Serial.println(F("# config/set: bad JSON, ignored"));
+        return;
+    }
+    int applied = configFromJson(doc.as<JsonObjectConst>(), g_cfg);
+    if (applied == 0) {
+        Serial.println(F("# config/set: no recognised fields"));
+        return;
+    }
+    clampConfig(g_cfg);
+    applyConfigToDsp();
+    storage::save(g_cfg);
+    publishConfig();
+    Serial.print(F("# config updated, fields="));
+    Serial.println(applied);
+}
+
+static void onMqttMessage(const char* topic, const char* payload) {
+    if (strcmp(topic, TOPIC_CONFIG_SET) == 0) {
+        handleConfigSet(payload);
+    }
+}
+
+static void onMqttConnect() {
+    g_comms.publish(TOPIC_STATUS, "online", /*retained=*/true, /*queue=*/false);
+    g_comms.subscribe(TOPIC_CONFIG_SET);
+    publishConfig();
+    Serial.println(F("# MQTT connected"));
 }
 
 void setup() {
     Serial.begin(SERIAL_BAUD);
     delay(100);
     Serial.println();
-    Serial.println(F("# sound-monitoring node booting"));
-    Serial.println(F("# format: <topic> <json>"));
+    Serial.println(F("# sound-monitoring node booting (phase 2)"));
+
+    // Load persisted config over the compile-time defaults, then sanity-clamp.
+    if (storage::begin() && storage::load(g_cfg)) {
+        Serial.println(F("# loaded config from flash"));
+    } else {
+        Serial.println(F("# no stored config, using defaults"));
+    }
+    clampConfig(g_cfg);
+    applyConfigToDsp();
+
+    g_comms.setOnMessage(onMqttMessage);
+    g_comms.setOnConnect(onMqttConnect);
+    g_comms.begin(WIFI_SSID, WIFI_PASS, MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASS,
+                  NODE_ID, TOPIC_STATUS, "offline");
 }
 
 void loop() {
+    g_comms.loop();
+
     uint32_t now = millis();
     if (now - g_lastSampleMs < SAMPLE_INTERVAL_MS) return;
     g_lastSampleMs = now;
 
     float dBA = readDba();
 
-    // Spike detection uses the previous sample's baseline (one-sample lag is
-    // negligible at 20 Hz). Then the background excludes any active spike.
     SpikeEvent ev;
     if (g_spikes.update(dBA, g_background.baseline(), now, ev)) {
         publishSpike(ev);
