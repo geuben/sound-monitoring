@@ -55,6 +55,21 @@ def test_complete_spike_fills_by_eid(db):
     assert row["env_hz"] == 4
 
 
+def test_completion_before_onset_upserts(db):
+    # Completion arrives first (onset was lost): it must create a complete row.
+    sid = db.complete_spike(node_id="node-01", eid="z9-1", peak_db=88.0,
+                            baseline_db=40.0, duration_ms=1500,
+                            envelope=[60.0, 70.0], env_hz=4, env_t0_ms=-10000,
+                            device_t_ms=5000, v=2)
+    assert sid == 1
+    assert db.get_spike_by_eid("node-01", "z9-1")["status"] == "complete"
+    # A late onset for the same eid must not duplicate or revert the row.
+    db.insert_open_spike(node_id="node-01", eid="z9-1", baseline_db=40.0,
+                         device_t_ms=4000, v=2)
+    assert db.count_spikes() == 1
+    assert db.get_spike_by_eid("node-01", "z9-1")["status"] == "complete"
+
+
 def test_classification_roundtrip(db):
     sid = db.insert_spike(node_id="node-01", peak_db=90.0, baseline_db=40.0,
                           duration_ms=1000, device_t_ms=1, v=1)
