@@ -94,6 +94,20 @@ void test_recorder_maxhold_keeps_loudest_in_bin() {
     TEST_ASSERT_EQUAL_UINT8(envEncode(85.0f), rec.byteAt(0));
 }
 
+void test_recorder_snapshot_returns_window_with_t0() {
+    EnvelopeRecorder rec;
+    // One sample per 250 ms bin from t=0..30s (the bin at 30000 stays open).
+    for (uint32_t t = 0; t <= 30000; t += 250) {
+        rec.addSample(50.0f + t / 1000.0f, t);  // gentle ramp
+    }
+    EnvelopeWindow w;
+    rec.snapshot(/*startMs=*/20000, /*nowMs=*/30000, w);
+    TEST_ASSERT_EQUAL_INT32(-10000, w.t0Ms);   // first sample 10 s before start
+    TEST_ASSERT_EQUAL_UINT16(4u, w.hz);
+    // Bins 10000..29750 inclusive = 80 samples.
+    TEST_ASSERT_EQUAL_UINT32(80u, w.count);
+}
+
 // ---- BackgroundLevel --------------------------------------------------------
 
 void test_baseline_nan_until_first_sample() {
@@ -137,6 +151,7 @@ int main(int, char**) {
     RUN_TEST(test_env_decode_inverts_encode);
     RUN_TEST(test_base64_encodes_bytes);
     RUN_TEST(test_recorder_maxhold_keeps_loudest_in_bin);
+    RUN_TEST(test_recorder_snapshot_returns_window_with_t0);
     RUN_TEST(test_no_spike_below_floor);
     RUN_TEST(test_spike_emitted_with_peak_and_duration);
     RUN_TEST(test_short_spike_discarded);
