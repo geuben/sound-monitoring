@@ -59,11 +59,16 @@ def parse_payload(topic: str, payload: str) -> Optional[dict]:
                 baseline_db=float(obj["baseline_db"]),
                 trigger_db=float(obj["trigger_db"]),
             )
-        elif kind == KIND_SPIKE:
+        elif kind == KIND_SPIKE:  # phase == "end" (completion)
             common.update(
+                phase="end",
+                eid=obj["eid"],
                 peak_db=float(obj["peak_db"]),
                 baseline_db=float(obj["baseline_db"]),
                 duration_ms=int(obj["duration_ms"]),
+                envelope=decode_envelope(obj["env"]),
+                env_hz=int(obj["env_hz"]),
+                env_t0_ms=int(obj["env_t0_ms"]),
             )
         else:  # background
             common.update(
