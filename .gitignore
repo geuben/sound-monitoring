@@ -13,3 +13,8 @@ backend/data/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# 3D housing render outputs (keep the .scad source only)
+hardware/housing/*.stl
+hardware/housing/*.png
+hardware/housing/*.3mf

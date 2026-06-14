@@ -2,6 +2,23 @@
 
 Reverse-chronological record of what has been done. Newest first.
 
+## 2026-06-14 — Outdoor enclosure (parametric 3D model)
+
+- Added `hardware/housing/enclosure.scad` (ADR 0010): parametric OpenSCAD model
+  for a pole-mounted, rain-exposed housing — base + lid (rain hood) + clip-on
+  rain cap. Boards side-by-side, SEN0232 mic-down over a downward acoustic port
+  with foam recess, drain holes, and a side-slotted rain cap.
+- Pole mount: concave groove in a protruding back spine + side ears with strap
+  slots (kept clear of the cavity).
+- Caught + fixed a geometry bug while reviewing: the pole groove was deeper than
+  the wall and would have breached the interior — reworked to carve into the
+  spine. Also fixed cradle variable scoping (let()) and bumped board_standoff for
+  the mic-down assembly.
+- Could NOT render here: OpenSCAD's macOS build needs a GUI/WindowServer session,
+  which the sandbox lacks (even `cube(10)` hangs; only the cocoa Qt plugin ships).
+  To be rendered/printed on the user's machine. Wrote a measurement checklist +
+  print/assembly guide in `hardware/housing/README.md`.
+
 ## 2026-06-14 — Phase 3b dashboard implemented
 
 - Added a read-only web dashboard (ADR 0009): Flask + waitress, Chart.js (CDN),

@@ -64,6 +64,14 @@ node is mounted in its real outdoor roadside position, re-do these in situ:
 - [ ] Set up DB backup (cron copy or Litestream)
 - [ ] Check mosquitto has `persistence true` (survive full broker restart)
 
+## Housing — 3D-printed outdoor enclosure (ADR 0010)
+- [x] Parametric OpenSCAD model: base + lid + rain cap (`hardware/housing/`)
+- [x] Pole mount (spine + groove + strap ears), downward acoustic port, rain hood
+- [ ] **Measure parts** and update `[VERIFY]` vars (esp. SEN0232 board + mic)
+- [ ] Render STL on a machine with a GUI OpenSCAD session (sandbox can't render)
+- [ ] Test-print the mic-port area to check fit, then full print in PETG/ASA
+- [ ] Source non-printed BOM (M3 screws, foam windscreen, UV zip-ties)
+
 ## Phase 3b — analysis / future
 - [x] Dashboard: Flask + Chart.js, read-only SQLite, Docker service on :8080
       (ADR 0009) — verified locally + in-container
