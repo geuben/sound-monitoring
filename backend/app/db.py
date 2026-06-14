@@ -14,11 +14,16 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS spike (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     node_id      TEXT    NOT NULL,
+    eid          TEXT,               -- per-event id, correlates onset<->completion (ADR 0011)
+    status       TEXT    NOT NULL DEFAULT 'open',  -- open | complete | incomplete
     ts_utc       TEXT    NOT NULL,   -- server receive time, ISO-8601 UTC
     device_t_ms  INTEGER,            -- node millis() since boot (relative)
-    peak_db      REAL    NOT NULL,
+    peak_db      REAL,               -- NULL until the completion message arrives
     baseline_db  REAL,
     duration_ms  INTEGER,
+    envelope     TEXT,               -- JSON list of dBA samples (ADR 0011)
+    env_hz       INTEGER,
+    env_t0_ms    INTEGER,
     v            INTEGER,
     classification TEXT,             -- NULL until labelled
     classified_at  TEXT,
@@ -26,6 +31,7 @@ CREATE TABLE IF NOT EXISTS spike (
 );
 CREATE INDEX IF NOT EXISTS idx_spike_ts ON spike(ts_utc);
 CREATE INDEX IF NOT EXISTS idx_spike_unclassified ON spike(classification) WHERE classification IS NULL;
+CREATE INDEX IF NOT EXISTS idx_spike_eid ON spike(node_id, eid);
 
 CREATE TABLE IF NOT EXISTS background (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -87,6 +93,27 @@ class Db:
             )
             self._conn.commit()
             return cur.lastrowid
+
+    def insert_open_spike(self, *, node_id: str, eid: str,
+                          baseline_db: Optional[float], device_t_ms: Optional[int],
+                          v: Optional[int], ts_utc: Optional[str] = None) -> int:
+        """Record the onset of an event (ADR 0011): an open row to be completed
+        later by the matching completion message."""
+        ts = ts_utc or _now_iso()
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT INTO spike (node_id, eid, status, ts_utc, device_t_ms, "
+                "baseline_db, v) VALUES (?,?,'open',?,?,?,?)",
+                (node_id, eid, ts, device_t_ms, baseline_db, v),
+            )
+            self._conn.commit()
+            return cur.lastrowid
+
+    def get_spike_by_eid(self, node_id: str, eid: str) -> Optional[sqlite3.Row]:
+        with self._lock:
+            cur = self._conn.execute(
+                "SELECT * FROM spike WHERE node_id=? AND eid=?", (node_id, eid))
+            return cur.fetchone()
 
     def set_classification(self, spike_id: int, category: str,
                            source: str = "telegram") -> bool:
