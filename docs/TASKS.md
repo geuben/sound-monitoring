@@ -14,9 +14,20 @@ Working task tracker. `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Build + flash to the D1 mini (upload at 460800 baud — 921600 timed out)
 - [x] Confirm sane dBA readings on real hardware: first background window read
       ~47 dBA mean (42.7–67.7), 1198 samples/60s. Quiet-residential ambient ✓
-- [x] **Calibration (first pass)**: set `DBA_CALIBRATION_OFFSET = -10.8` from a
-      phone-app reference. Post-cal node mean 37.1 / min 32.7 vs phone 36.2 / 32.0
-      (<1 dB). Revisit with a proper SPL meter if metrology-grade accuracy needed.
+- [x] **Calibration (first pass, INDOOR DESK)**: set `DBA_CALIBRATION_OFFSET = -10.8`
+      from a phone-app reference. Post-cal node mean 37.1 / min 32.7 vs phone 36.2 /
+      32.0 (<1 dB). NOTE: done on a quiet indoor desk — provisional only.
+
+## Deployment (outdoor) — MUST redo before trusting field data
+The current calibration and spike thresholds were set on an indoor desk. Once the
+node is mounted in its real outdoor roadside position, re-do these in situ:
+- [ ] **Re-calibrate** `DBA_CALIBRATION_OFFSET` against a phone/SPL reference at the
+      deployment spot (different mic exposure, wind, surfaces can shift the offset)
+- [ ] **Re-tune spike thresholds** (`SPIKE_ABSOLUTE_FLOOR_DB`,
+      `SPIKE_RELATIVE_THRESHOLD_DB`, `SPIKE_MIN_DURATION_MS`) against the real
+      outdoor noise floor and actual motorcycle pass-bys — indoor ambient is far
+      quieter than a street, so the 70 dB floor will likely need raising
+- [ ] Consider wind noise / mic wind protection affecting both baseline and spikes
 - [ ] **Field-tune spike thresholds** against real motorcycle pass-bys
 
 ## Phase 2 — MQTT delivery
