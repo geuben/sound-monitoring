@@ -11,22 +11,21 @@ Three printed parts (set `part=` in [enclosure.scad](enclosure.scad)):
 
 ## ⚠️ Measure before you print
 
-The model is built from estimates flagged `[VERIFY]` in the `.scad`. Confirm these
-with calipers and update the variables at the top of [enclosure.scad](enclosure.scad):
+Most dimensions are now **measured**. Still outstanding (flagged `[VERIFY]`):
 
-| Variable | What to measure | Est. |
-|----------|-----------------|------|
-| `sen_len` / `sen_wid` | SEN0232 board length × width | 42 × 32 |
-| `sen_thick` | SEN0232 PCB thickness | 1.6 |
-| `sen_comp_h` | tallest SEN0232 component (excl. mic) | 6 |
-| `mic_dia` | microphone (incl. foam) diameter | 10 |
-| `mic_h` | mic height above the PCB (this faces down) | 12 |
-| `mic_off_x` / `mic_off_y` | mic centre position on the board | 21 / 16 |
-| `d1_comp_h` | tallest D1 mini component | 4 |
-| `pole_dia` | the pole/post you'll mount on | 50 |
-| `cable_dia` | USB power cable outer diameter | 4.5 |
+| Variable | What to measure | Value |
+|----------|-----------------|-------|
+| `sen_len` / `sen_wid` | SEN0232 board length × width | **60.4 × 42.6** ✓ |
+| `sen_thick` | SEN0232 PCB thickness | **1.7** ✓ |
+| `sen_comp_h` | tallest SEN0232 component (excl. mic) | **5.8** ✓ |
+| `mic_dia` / `mic_h` | mic diameter / height above PCB | **11 / 5.75** ✓ |
+| `mic_off_x` / `mic_off_y` | mic centre (X=length, Y=width) | **4.8 / 20** ✓ |
+| `d1_comp_h` | tallest D1 mini component (has headers) | **25** ✓ |
+| `pole_dia` | the pole/post you'll mount on | **? (est 50)** |
+| `cable_dia` | USB power cable outer diameter | **? (est 4.5)** |
 
-(D1 mini board size 34.2 × 25.6 is standard and should be fine.)
+D1 mini board size 34.2 × 25.6 is standard. The **25 mm header height drives the
+box height** — trimming/omitting headers would make it ~16 mm shorter.
 
 ## Render
 
@@ -51,8 +50,9 @@ for p in base lid raincap; do "$OSCAD" -o $p.stl -D "part=\"$p\"" enclosure.scad
 
 ## Assembly
 
-1. Seat the **SEN0232 mic-down** in its cradle; the mic passes through the port,
-   tip sitting inside the rain cap. Drop a foam windscreen disc into the recess.
+1. Seat the **SEN0232 mic-down** in its cradle. The mic (5.75 mm) nestles into the
+   foam windscreen sitting in the port recess just above the through-hole — it does
+   not protrude outside. Sound reaches it via the port + rain cap below.
 2. Seat the **D1 mini** beside it, USB toward the cable exit.
 3. Route the USB cable out the front exit (add a dab of sealant / a grommet).
 4. Clip the **rain cap** under the port.

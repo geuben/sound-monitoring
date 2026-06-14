@@ -25,19 +25,22 @@ eps = 0.01;          // tiny overlap to keep CSG clean
 d1_len        = 34.2;   // along X (well documented)
 d1_wid        = 25.6;   // along Y
 d1_thick      = 1.2;    // PCB thickness
-d1_comp_h     = 4.0;    // [VERIFY] tallest component above PCB (RF can/USB)
+d1_comp_h     = 25.0;   // measured: tall because of headers (drives box height —
+                        //   trim/omit headers for a much more compact box)
 d1_usb_w      = 9.0;    // [VERIFY] USB connector width
 d1_usb_h      = 3.0;    // [VERIFY] USB connector height above PCB
 
-// ---- DFRobot SEN0232 sound level meter -------------------------------------
-sen_len       = 42.0;   // [VERIFY] board length along X
-sen_wid       = 32.0;   // [VERIFY] board width along Y
-sen_thick     = 1.6;    // [VERIFY] PCB thickness
-sen_comp_h    = 6.0;    // [VERIFY] tallest component (excluding the mic)
-mic_dia       = 10.0;   // [VERIFY] microphone (incl. foam) diameter
-mic_h         = 12.0;   // [VERIFY] mic protrusion above PCB (this faces DOWN)
-mic_off_x     = 21.0;   // [VERIFY] mic centre from board origin, X (defaults: centred end)
-mic_off_y     = 16.0;   // [VERIFY] mic centre from board origin, Y
+// ---- DFRobot SEN0232 sound level meter (measured) --------------------------
+sen_len       = 60.4;   // board length along X
+sen_wid       = 42.6;   // board width along Y
+sen_thick     = 1.7;    // PCB thickness
+sen_comp_h    = 5.8;    // tallest component (excluding the mic)
+mic_dia       = 11.0;   // microphone diameter
+mic_h         = 5.75;   // mic protrusion above PCB (this faces DOWN)
+// Mic position. NOTE axis mapping: user measured 20mm across the WIDTH and 4.8mm
+// along the LENGTH; here X=length, Y=width, so they are swapped vs the raw notes.
+mic_off_x     = 4.8;    // along length (X), near one short end
+mic_off_y     = 20.0;   // across width (Y), ~centred on the 42.6mm
 
 // ---- General fit / shell ---------------------------------------------------
 clear         = 3.0;    // clearance around boards (each side)
