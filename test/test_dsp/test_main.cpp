@@ -6,6 +6,7 @@
 #include "EnvelopeCodec.h"
 #include "Base64.h"
 #include "EnvelopeRecorder.h"
+#include "EventId.h"
 
 static SpikeConfig makeCfg() {
     return SpikeConfig{
@@ -156,6 +157,14 @@ void test_recorder_snapshot_caps_window() {
     TEST_ASSERT_EQUAL_UINT32(480u, w.count);
 }
 
+// ---- EventId ----------------------------------------------------------------
+
+void test_event_id_increments_sequence() {
+    EventId gen("a1b2");
+    TEST_ASSERT_EQUAL_STRING("a1b2-1", gen.next().c_str());
+    TEST_ASSERT_EQUAL_STRING("a1b2-2", gen.next().c_str());
+}
+
 // ---- BackgroundLevel --------------------------------------------------------
 
 void test_baseline_nan_until_first_sample() {
@@ -207,6 +216,7 @@ int main(int, char**) {
     RUN_TEST(test_relative_threshold_triggers_above_floor);
     RUN_TEST(test_detector_emits_started_after_arming);
     RUN_TEST(test_detector_dip_within_linger_stays_one_event);
+    RUN_TEST(test_event_id_increments_sequence);
     RUN_TEST(test_baseline_nan_until_first_sample);
     RUN_TEST(test_background_excludes_spikes);
     RUN_TEST(test_report_not_ready_before_interval);
