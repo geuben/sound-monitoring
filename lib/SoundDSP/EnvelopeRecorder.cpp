@@ -33,3 +33,19 @@ void EnvelopeRecorder::addSample(float dBA, uint32_t nowMs) {
 uint8_t EnvelopeRecorder::byteAt(size_t i) const {
     return ring_[(head_ + i) % kCapacity].b;
 }
+
+void EnvelopeRecorder::snapshot(uint32_t startMs, uint32_t nowMs,
+                                EnvelopeWindow& out) const {
+    uint32_t windowStart = startMs > kPreRollMs ? startMs - kPreRollMs : 0;
+    out.count = 0;
+    out.hz = 1000 / kBinMs;
+    out.t0Ms = 0;
+    for (uint32_t i = 0; i < count_; i++) {
+        const Bin& bin = ring_[(head_ + i) % kCapacity];
+        if (bin.tMs < windowStart || bin.tMs > nowMs) continue;
+        if (out.count == 0) {
+            out.t0Ms = static_cast<int32_t>(bin.tMs) - static_cast<int32_t>(startMs);
+        }
+        out.bytes[out.count++] = bin.b;
+    }
+}

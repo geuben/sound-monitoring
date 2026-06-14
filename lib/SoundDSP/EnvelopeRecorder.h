@@ -13,10 +13,20 @@
 // snapshotted after the fact. Max-hold (not mean) preserves the transient peaks
 // that matter for noise nuisance.
 
+// A snapshotted event window: the decimated bytes plus where they sit in time
+// relative to the event start (t0Ms is negative for the pre-roll).
+struct EnvelopeWindow {
+    uint8_t bytes[512];
+    uint32_t count;
+    int32_t t0Ms;   // offset of first byte relative to the event start
+    uint16_t hz;    // envelope rate (4)
+};
+
 class EnvelopeRecorder {
 public:
     static const uint32_t kBinMs = 250;      // 4 Hz envelope
     static const size_t kCapacity = 512;     // ~128 s of 250 ms bins
+    static const uint32_t kPreRollMs = 10000;  // history captured before an event
 
     // Feed one dBA sample at time nowMs. Completed bins are flushed to the ring
     // as the clock advances past them.
@@ -27,6 +37,11 @@ public:
 
     // The i-th retained bin byte, oldest first (0 <= i < count()).
     uint8_t byteAt(size_t i) const;
+
+    // Snapshot the envelope for an event into `out`: every retained bin whose
+    // time falls in [startMs - kPreRollMs, nowMs]. t0Ms is the first bin's time
+    // relative to startMs (negative across the pre-roll).
+    void snapshot(uint32_t startMs, uint32_t nowMs, EnvelopeWindow& out) const;
 
 private:
     struct Bin {
