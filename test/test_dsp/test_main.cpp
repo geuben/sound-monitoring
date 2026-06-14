@@ -13,8 +13,12 @@ static SpikeConfig makeCfg() {
         /*absoluteFloorDb=*/70.0f,
         /*hysteresisDb=*/3.0f,
         /*minDurationMs=*/300u,
+        /*armingMs=*/1000u,
+        /*lingerMs=*/2500u,
     };
 }
+
+static int sig(SpikeSignal s) { return static_cast<int>(s); }
 
 void setUp() {}
 void tearDown() {}
@@ -25,7 +29,7 @@ void test_no_spike_below_floor() {
     SpikeDetector d(makeCfg());
     SpikeEvent ev;
     // baseline 50, samples at 65 — above baseline+10 but below absolute floor 70.
-    TEST_ASSERT_FALSE(d.update(65.0f, 50.0f, 0, ev));
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(65.0f, 50.0f, 0, ev)));
     TEST_ASSERT_FALSE(d.isSpiking());
 }
 
@@ -33,11 +37,11 @@ void test_spike_emitted_with_peak_and_duration() {
     SpikeDetector d(makeCfg());
     SpikeEvent ev;
     float baseline = 55.0f;  // enter threshold = max(70, 65) = 70
-    TEST_ASSERT_FALSE(d.update(80.0f, baseline, 1000, ev));  // start
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(80.0f, baseline, 1000, ev)));  // start
     TEST_ASSERT_TRUE(d.isSpiking());
-    TEST_ASSERT_FALSE(d.update(90.0f, baseline, 1500, ev));  // peak rises
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(90.0f, baseline, 1500, ev)));  // peak rises
     // drop below exit (70 - 3 = 67) after 1000ms total -> qualifies
-    TEST_ASSERT_TRUE(d.update(60.0f, baseline, 2000, ev));
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::Ended), sig(d.update(60.0f, baseline, 2000, ev)));
     TEST_ASSERT_FALSE(d.isSpiking());
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 90.0f, ev.peakDb);
     TEST_ASSERT_EQUAL_UINT32(1000u, ev.durationMs);
@@ -47,9 +51,9 @@ void test_spike_emitted_with_peak_and_duration() {
 void test_short_spike_discarded() {
     SpikeDetector d(makeCfg());
     SpikeEvent ev;
-    TEST_ASSERT_FALSE(d.update(85.0f, 55.0f, 0, ev));     // start at t=0
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(85.0f, 55.0f, 0, ev)));    // start at t=0
     // ends after only 100ms (< 300ms min) -> not emitted
-    TEST_ASSERT_FALSE(d.update(60.0f, 55.0f, 100, ev));
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(60.0f, 55.0f, 100, ev)));
     TEST_ASSERT_FALSE(d.isSpiking());
 }
 
@@ -57,10 +61,21 @@ void test_relative_threshold_triggers_above_floor() {
     SpikeDetector d(makeCfg());
     SpikeEvent ev;
     // loud environment: baseline 75 -> enter threshold = 75+10 = 85
-    TEST_ASSERT_FALSE(d.update(80.0f, 75.0f, 0, ev));   // above floor, below baseline+10
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(80.0f, 75.0f, 0, ev)));   // above floor, below baseline+10
     TEST_ASSERT_FALSE(d.isSpiking());
-    TEST_ASSERT_FALSE(d.update(88.0f, 75.0f, 50, ev));  // now clears 85 -> spike
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(88.0f, 75.0f, 50, ev)));  // now clears 85 -> spike starts
     TEST_ASSERT_TRUE(d.isSpiking());
+}
+
+void test_detector_emits_started_after_arming() {
+    SpikeDetector d(makeCfg());
+    SpikeEvent ev;
+    float b = 55.0f;  // enter threshold 70
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(80.0f, b, 0, ev)));     // start
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(82.0f, b, 500, ev)));   // before arming
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::Started), sig(d.update(85.0f, b, 1000, ev))); // armed
+    TEST_ASSERT_EQUAL_UINT32(0u, ev.startMs);  // onset carries the real spike start
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(86.0f, b, 1200, ev)));  // already armed
 }
 
 // ---- EnvelopeCodec ----------------------------------------------------------
@@ -167,6 +182,7 @@ int main(int, char**) {
     RUN_TEST(test_spike_emitted_with_peak_and_duration);
     RUN_TEST(test_short_spike_discarded);
     RUN_TEST(test_relative_threshold_triggers_above_floor);
+    RUN_TEST(test_detector_emits_started_after_arming);
     RUN_TEST(test_baseline_nan_until_first_sample);
     RUN_TEST(test_background_excludes_spikes);
     RUN_TEST(test_report_not_ready_before_interval);
