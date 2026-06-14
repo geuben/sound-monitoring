@@ -1,4 +1,4 @@
-from app.metrics import compute_sel, rise_time
+from app.metrics import compute_sel, decay_time, rise_time
 
 
 def test_compute_sel():
@@ -11,3 +11,9 @@ def test_rise_time():
     # Ramp up to a peak at index 3, onset (10% of range) at index 1, at 4 Hz.
     rt = rise_time([50.0, 60.0, 70.0, 80.0, 70.0, 60.0], env_hz=4)
     assert abs(rt - 0.5) < 0.01
+
+
+def test_decay_time():
+    # Peak at index 3, falls back to onset level by index 5, at 4 Hz.
+    dec = decay_time([50.0, 60.0, 70.0, 80.0, 70.0, 60.0], env_hz=4)
+    assert abs(dec - 0.5) < 0.01
