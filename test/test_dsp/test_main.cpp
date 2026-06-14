@@ -4,6 +4,7 @@
 #include "SpikeDetector.h"
 #include "BackgroundLevel.h"
 #include "EnvelopeCodec.h"
+#include "Base64.h"
 
 static SpikeConfig makeCfg() {
     return SpikeConfig{
@@ -75,6 +76,11 @@ void test_env_decode_inverts_encode() {
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 80.0f, envDecode(envEncode(80.0f)));
 }
 
+void test_base64_encodes_bytes() {
+    const uint8_t data[] = {0x00, 0x64, 0xFF};
+    TEST_ASSERT_EQUAL_STRING("AGT/", base64Encode(data, 3).c_str());
+}
+
 // ---- BackgroundLevel --------------------------------------------------------
 
 void test_baseline_nan_until_first_sample() {
@@ -116,6 +122,7 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_env_encode_scales_and_clamps);
     RUN_TEST(test_env_decode_inverts_encode);
+    RUN_TEST(test_base64_encodes_bytes);
     RUN_TEST(test_no_spike_below_floor);
     RUN_TEST(test_spike_emitted_with_peak_and_duration);
     RUN_TEST(test_short_spike_discarded);
