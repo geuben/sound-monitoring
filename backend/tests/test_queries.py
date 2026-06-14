@@ -69,6 +69,27 @@ def test_recent_spikes(conn):
     assert rows[0]["id"] >= rows[-1]["id"]
 
 
+def test_recent_spikes_includes_envelope_and_status():
+    fd, path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    db = Db(path)
+    db.insert_open_spike(node_id="node-01", eid="o-1", baseline_db=37.0,
+                         device_t_ms=1, v=2)
+    db.complete_spike(node_id="node-01", eid="c-1", peak_db=90.0, baseline_db=37.0,
+                      duration_ms=1500, envelope=[60.0, 70.0, 65.0], env_hz=4,
+                      env_t0_ms=-10000, device_t_ms=2, v=2)
+    db.close()
+    c = sqlite3.connect(path)
+    c.row_factory = sqlite3.Row
+    try:
+        rows = {r["status"]: r for r in queries.recent_spikes(c)}
+        assert rows["open"]["envelope"] is None
+        assert rows["complete"]["envelope"] == [60.0, 70.0, 65.0]
+    finally:
+        c.close()
+        os.unlink(path)
+
+
 def test_empty_db():
     fd, path = tempfile.mkstemp(suffix=".db")
     os.close(fd)
