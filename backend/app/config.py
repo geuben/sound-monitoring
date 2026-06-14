@@ -27,6 +27,9 @@ class Config:
     web_host: str = os.getenv("WEB_HOST", "0.0.0.0")
     web_port: int = int(os.getenv("WEB_PORT", "8080"))
 
+    # Timezone for human-facing timestamps (Telegram). Storage stays UTC.
+    display_tz: str = os.getenv("DISPLAY_TZ", "Europe/London")
+
     # Telegram
     telegram_token: Optional[str] = os.getenv("TELEGRAM_TOKEN") or None
     telegram_chat_id: Optional[str] = os.getenv("TELEGRAM_CHAT_ID") or None

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from .config import Config
 from .db import Db
@@ -21,6 +22,12 @@ def main() -> None:
     db = Db(cfg.db_path)
     log.info("storing to %s", cfg.db_path)
 
+    try:
+        display_tz = ZoneInfo(cfg.display_tz)
+    except Exception:
+        log.warning("unknown DISPLAY_TZ %r, falling back to UTC", cfg.display_tz)
+        display_tz = timezone.utc
+
     bot = None
     if cfg.telegram_enabled:
         bot = TelegramBot(cfg.telegram_token, cfg.telegram_chat_id,
@@ -33,7 +40,7 @@ def main() -> None:
 
     def on_spike(spike_id: int, parsed: dict) -> None:
         if bot and cfg.should_notify(parsed["peak_db"]):
-            ts_local = datetime.now(timezone.utc).astimezone().strftime("%H:%M:%S")
+            ts_local = datetime.now(display_tz).strftime("%H:%M:%S %Z")
             bot.notify_spike(spike_id, peak_db=parsed["peak_db"],
                              duration_ms=parsed["duration_ms"],
                              baseline_db=parsed["baseline_db"], ts_local=ts_local)
