@@ -100,3 +100,22 @@ def test_insert_background(db):
                               max_db=54.9, samples=1201, window_ms=60000,
                               device_t_ms=60050, v=1)
     assert bid == 1
+
+
+def test_writes_drain_wal_for_readonly_readers():
+    # The dashboard reads over a read-only mount, which can't use the WAL's -shm.
+    # Each write must checkpoint the WAL into the main file (truncating -wal) so a
+    # read-only reader can always read the DB. (ADR 0011 follow-up.)
+    fd, path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    d = Db(path)
+    try:
+        d.insert_open_spike(node_id="n", eid="e1", baseline_db=37.0,
+                            device_t_ms=1, v=2)
+        wal = path + "-wal"
+        assert (not os.path.exists(wal)) or os.path.getsize(wal) == 0
+    finally:
+        d.close()
+        for ext in ("", "-wal", "-shm"):
+            if os.path.exists(path + ext):
+                os.unlink(path + ext)

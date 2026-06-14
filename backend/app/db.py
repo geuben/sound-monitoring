@@ -64,7 +64,24 @@ class Db:
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(SCHEMA)
-            self._conn.commit()
+            self._commit()
+
+    def _commit(self) -> None:
+        """Commit, then drain the WAL into the main database file.
+
+        The dashboard mounts the data volume read-only. In WAL mode a reader needs
+        to write the -shm index to locate committed frames in the -wal; a
+        read-only mount can't, so it can only read the DB once the WAL has been
+        checkpointed into the main file. Draining after every write keeps the file
+        continuously readable by the dashboard (and clean for live backups).
+        TRUNCATE may report 'busy' if a read is in flight — harmless; the next
+        write drains it, and the dashboard read path retries.
+        """
+        sqlite3.Connection.commit(self._conn)
+        try:
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.OperationalError:
+            pass
 
     def insert_spike(self, *, node_id: str, peak_db: float,
                      baseline_db: Optional[float], duration_ms: Optional[int],
@@ -77,7 +94,7 @@ class Db:
                 "baseline_db, duration_ms, v) VALUES (?,?,?,?,?,?,?)",
                 (node_id, ts, device_t_ms, peak_db, baseline_db, duration_ms, v),
             )
-            self._conn.commit()
+            self._commit()
             return cur.lastrowid
 
     def insert_background(self, *, node_id: str, mean_db: float, min_db: float,
@@ -92,7 +109,7 @@ class Db:
                 (node_id, ts, device_t_ms, mean_db, min_db, max_db, samples,
                  window_ms, v),
             )
-            self._conn.commit()
+            self._commit()
             return cur.lastrowid
 
     def insert_open_spike(self, *, node_id: str, eid: str,
@@ -108,7 +125,7 @@ class Db:
                 "device_t_ms, baseline_db, v) VALUES (?,?,'open',?,?,?,?)",
                 (node_id, eid, ts, device_t_ms, baseline_db, v),
             )
-            self._conn.commit()
+            self._commit()
             return cur.lastrowid
 
     def complete_spike(self, *, node_id: str, eid: str, peak_db: float,
@@ -136,7 +153,7 @@ class Db:
                     (node_id, eid, _now_iso(), device_t_ms, peak_db, baseline_db,
                      duration_ms, env_json, env_hz, env_t0_ms, v),
                 )
-            self._conn.commit()
+            self._commit()
             row = self._conn.execute(
                 "SELECT id FROM spike WHERE node_id=? AND eid=?", (node_id, eid)
             ).fetchone()
@@ -151,7 +168,7 @@ class Db:
                 "AND datetime(ts_utc) <= datetime('now', ?)",
                 (f"-{int(max_age_seconds)} seconds",),
             )
-            self._conn.commit()
+            self._commit()
             return cur.rowcount
 
     def count_spikes(self) -> int:
@@ -173,7 +190,7 @@ class Db:
                 "WHERE id=?",
                 (category, _now_iso(), source, spike_id),
             )
-            self._conn.commit()
+            self._commit()
             return cur.rowcount > 0
 
     def get_spike(self, spike_id: int) -> Optional[sqlite3.Row]:

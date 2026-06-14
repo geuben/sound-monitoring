@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+import time
 
 from flask import Flask, jsonify, render_template
 
@@ -21,17 +22,24 @@ def create_app(db_path: str) -> Flask:
     app = Flask(__name__)
 
     def query(fn, *args):
-        """Run a read-only query, tolerating a not-yet-created DB."""
+        """Run a read-only query, tolerating a not-yet-created DB or a transiently
+        unreadable one (e.g. an in-flight WAL checkpoint by the ingester). Retries
+        once, then serves empty rather than 500-ing."""
         if not os.path.exists(db_path):
             return None
-        try:
-            conn = queries.open_readonly(db_path)
-        except sqlite3.OperationalError:
-            return None
-        try:
-            return fn(conn, *args)
-        finally:
-            conn.close()
+        for attempt in range(2):
+            try:
+                conn = queries.open_readonly(db_path)
+                try:
+                    return fn(conn, *args)
+                finally:
+                    conn.close()
+            except sqlite3.DatabaseError:
+                if attempt == 0:
+                    time.sleep(0.1)
+                    continue
+                log.warning("read-only query failed (db busy/checkpointing); serving empty")
+                return None
 
     @app.route("/")
     def index():
