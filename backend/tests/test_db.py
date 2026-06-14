@@ -80,6 +80,17 @@ def test_classification_roundtrip(db):
     assert row["classified_at"]
 
 
+def test_sweep_closes_stale_open(db):
+    db.insert_open_spike(node_id="node-01", eid="old-1", baseline_db=40.0,
+                         device_t_ms=1, v=2, ts_utc="2020-01-01T00:00:00+00:00")
+    db.insert_open_spike(node_id="node-01", eid="new-1", baseline_db=40.0,
+                         device_t_ms=2, v=2)  # ts_utc = now
+    n = db.sweep_stale_open(max_age_seconds=600)
+    assert n == 1
+    assert db.get_spike_by_eid("node-01", "old-1")["status"] == "incomplete"
+    assert db.get_spike_by_eid("node-01", "new-1")["status"] == "open"
+
+
 def test_classify_missing_spike_returns_false(db):
     assert db.set_classification(999, "car") is False
 
