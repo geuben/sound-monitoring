@@ -40,8 +40,11 @@ void test_spike_emitted_with_peak_and_duration() {
     TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(80.0f, baseline, 1000, ev)));  // start
     TEST_ASSERT_TRUE(d.isSpiking());
     TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(90.0f, baseline, 1500, ev)));  // peak rises
-    // drop below exit (70 - 3 = 67) after 1000ms total -> qualifies
-    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::Ended), sig(d.update(60.0f, baseline, 2000, ev)));
+    // drop below exit (70 - 3 = 67) -> begins lingering, not yet ended
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(60.0f, baseline, 2000, ev)));
+    TEST_ASSERT_TRUE(d.isSpiking());
+    // stays quiet past lingerMs (2500) -> finalizes, duration spans start->dip
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::Ended), sig(d.update(60.0f, baseline, 4600, ev)));
     TEST_ASSERT_FALSE(d.isSpiking());
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 90.0f, ev.peakDb);
     TEST_ASSERT_EQUAL_UINT32(1000u, ev.durationMs);
@@ -52,8 +55,9 @@ void test_short_spike_discarded() {
     SpikeDetector d(makeCfg());
     SpikeEvent ev;
     TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(85.0f, 55.0f, 0, ev)));    // start at t=0
-    // ends after only 100ms (< 300ms min) -> not emitted
+    // dips after only 100ms -> lingers, then finalizes below minDuration -> discarded
     TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(60.0f, 55.0f, 100, ev)));
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(60.0f, 55.0f, 2700, ev)));
     TEST_ASSERT_FALSE(d.isSpiking());
 }
 
@@ -76,6 +80,25 @@ void test_detector_emits_started_after_arming() {
     TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::Started), sig(d.update(85.0f, b, 1000, ev))); // armed
     TEST_ASSERT_EQUAL_UINT32(0u, ev.startMs);  // onset carries the real spike start
     TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(86.0f, b, 1200, ev)));  // already armed
+}
+
+void test_detector_dip_within_linger_stays_one_event() {
+    SpikeDetector d(makeCfg());  // lingerMs = 2500
+    SpikeEvent ev;
+    float b = 55.0f;  // enter 70, exit 67
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(80.0f, b, 0, ev)));      // start
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::Started), sig(d.update(82.0f, b, 1000, ev))); // armed
+    // brief dip -> lingering, event does not end
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(60.0f, b, 1200, ev)));
+    TEST_ASSERT_TRUE(d.isSpiking());
+    // re-crosses within lingerMs -> same event, no new onset
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(85.0f, b, 1500, ev)));
+    TEST_ASSERT_TRUE(d.isSpiking());
+    // dips again, then stays quiet past lingerMs -> finalizes once
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::None), sig(d.update(60.0f, b, 5000, ev)));
+    TEST_ASSERT_EQUAL_INT(sig(SpikeSignal::Ended), sig(d.update(60.0f, b, 7600, ev)));
+    TEST_ASSERT_FALSE(d.isSpiking());
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 85.0f, ev.peakDb);  // peak from the re-cross retained
 }
 
 // ---- EnvelopeCodec ----------------------------------------------------------
@@ -183,6 +206,7 @@ int main(int, char**) {
     RUN_TEST(test_short_spike_discarded);
     RUN_TEST(test_relative_threshold_triggers_above_floor);
     RUN_TEST(test_detector_emits_started_after_arming);
+    RUN_TEST(test_detector_dip_within_linger_stays_one_event);
     RUN_TEST(test_baseline_nan_until_first_sample);
     RUN_TEST(test_background_excludes_spikes);
     RUN_TEST(test_report_not_ready_before_interval);
