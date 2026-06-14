@@ -26,6 +26,18 @@
   th { color:#8b919e; font-weight:500; }
   .tag { padding:2px 8px; border-radius:20px; font-size:12px; background:#2a2e37; }
   .tag.unclassified { color:#8b919e; }
+  tr.clickable { cursor:pointer; }
+  tr.clickable:hover { background:#22262e; }
+  .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.6);
+                    display:none; align-items:center; justify-content:center; z-index:50; }
+  .modal-backdrop.open { display:flex; }
+  .modal { background:#1d2026; border:1px solid #2a2e37; border-radius:12px;
+           padding:18px 20px; width:min(760px,92vw); }
+  .modal-head { display:flex; align-items:baseline; gap:12px; margin-bottom:6px; }
+  .modal-head h3 { margin:0; font-size:15px; }
+  .modal .close { margin-left:auto; cursor:pointer; background:#2a2e37; border:none;
+                  color:#e7e9ee; border-radius:6px; padding:4px 10px; font-size:14px; }
+  .modal .meta { color:#8b919e; font-size:12px; margin-bottom:12px; }
   @media (max-width:760px){ .grid{ grid-template-columns:1fr; } }
 </style>
 </head>
@@ -58,12 +70,25 @@
     </tr></thead><tbody></tbody></table>
   </div>
 </main>
+
+<div class="modal-backdrop" id="eventModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="evTitle">Event capture</h3>
+      <button class="close" id="evClose" title="Close (Esc)">✕</button>
+    </div>
+    <div class="meta" id="evMeta"></div>
+    <canvas id="eventChart" height="170"></canvas>
+  </div>
+</div>
+
 <script>
 const PALETTE = ["#5b8def","#f2994a","#27ae60","#eb5757","#9b51e0","#56ccf2","#8b919e"];
 const fmtTime = s => new Date(s + (s.endsWith("Z")||s.includes("+")?"":"Z")).toLocaleString();
 const fmtShort = s => new Date(s + (s.endsWith("Z")||s.includes("+")?"":"Z"))
                        .toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
-let bgChart, classChart, dayChart;
+let bgChart, classChart, dayChart, eventChart;
+let spikesData = [];   // last-loaded spikes, so the modal can read their envelopes
 
 async function j(u){ const r = await fetch(u); return r.json(); }
 
@@ -112,16 +137,57 @@ async function load(){
         {type:"bar", data:dayData, options:{plugins:{legend:{labels:{color:"#c3c8d2"}}},
          responsive:true, scales:{x:{stacked:true,...axisColor()}, y:{stacked:true,...axisColor()}}}});
 
-  // Recent spikes table
+  // Recent spikes table — rows with an envelope are clickable for a detail graph.
+  spikesData = spikes;
   document.querySelector("#spikes tbody").innerHTML = spikes.map(s => {
     const cls = s.classification || (s.status === "open" ? "pending" : "unclassified");
     const peak = s.peak_db != null ? s.peak_db.toFixed(1) : "—";
     const dur = s.duration_ms != null ? (s.duration_ms/1000).toFixed(1)+"s" : "—";
-    return `<tr><td>${s.id}</td><td>${fmtTime(s.ts_utc)}</td>
+    const has = s.envelope && s.envelope.length;
+    return `<tr class="${has?'clickable':''}" data-id="${s.id}"><td>${s.id}</td><td>${fmtTime(s.ts_utc)}</td>
       <td>${peak}</td><td>${dur}</td><td>${sparkline(s.envelope)}</td>
       <td><span class="tag ${s.classification?'':'unclassified'}">${cls}</span></td></tr>`;
   }).join("") || `<tr><td colspan="6" class="muted">no spikes yet</td></tr>`;
+  // (Re)attach click handlers after each table rebuild.
+  document.querySelectorAll("#spikes tbody tr.clickable").forEach(tr =>
+    tr.onclick = () => openEvent(tr.dataset.id));
 }
+
+// Modal: full envelope graph (dBA vs seconds from event start) for one event.
+function openEvent(id){
+  const s = spikesData.find(x => String(x.id) === String(id));
+  if(!s || !s.envelope || !s.envelope.length) return;
+  const hz = s.env_hz || 4;
+  const t0 = (s.env_t0_ms ?? 0) / 1000;            // first sample, secs rel. to start
+  const labels = s.envelope.map((_,i) => (t0 + i/hz).toFixed(1));
+
+  document.getElementById("evTitle").textContent = `Spike #${s.id} — event capture`;
+  document.getElementById("evMeta").textContent =
+    `peak ${s.peak_db!=null?s.peak_db.toFixed(1):'—'} dB · ` +
+    `baseline ${s.baseline_db!=null?s.baseline_db.toFixed(1):'—'} dB · ` +
+    `${s.envelope.length} samples @ ${hz} Hz · ${(s.envelope.length/hz).toFixed(1)} s window` +
+    (s.classification ? ` · ${s.classification}` : "");
+
+  const datasets = [{
+    label:"dBA", data:s.envelope, borderColor:PALETTE[0],
+    backgroundColor:"rgba(91,141,239,.15)", fill:true, tension:.25, pointRadius:0,
+  }];
+  if (s.baseline_db != null) datasets.push({
+    label:"baseline", data:s.envelope.map(()=>s.baseline_db),
+    borderColor:PALETTE[6], borderDash:[5,5], pointRadius:0, fill:false,
+  });
+
+  if (eventChart) eventChart.destroy();
+  eventChart = new Chart(document.getElementById("eventChart"), {
+    type:"line", data:{labels, datasets},
+    options:{ animation:false, plugins:{legend:{labels:{color:"#c3c8d2"}}},
+      scales:{
+        x:{...axisColor(), ticks:{color:"#8b919e", maxTicksLimit:12},
+           title:{display:true, text:"seconds from event start", color:"#8b919e"}},
+        y:{...axisColor(), title:{display:true, text:"dBA", color:"#8b919e"}}}}});
+  document.getElementById("eventModal").classList.add("open");
+}
+function closeEvent(){ document.getElementById("eventModal").classList.remove("open"); }
 
 // Inline SVG sparkline of the event envelope (ADR 0011); empty for open rows.
 function sparkline(env){
@@ -139,6 +205,10 @@ function sparkline(env){
 function bgChart_el(){ return document.getElementById("bgChart"); }
 function axisColor(){ return {ticks:{color:"#8b919e"}, grid:{color:"#2a2e37"}}; }
 function axes(){ return {x:axisColor(), y:axisColor()}; }
+
+document.getElementById("evClose").onclick = closeEvent;
+document.getElementById("eventModal").onclick = e => { if (e.target.id === "eventModal") closeEvent(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeEvent(); });
 
 load();
 setInterval(load, 30000);
