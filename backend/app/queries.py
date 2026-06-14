@@ -5,6 +5,7 @@ straightforward to unit-test against a temp DB and to serialize as JSON.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import List
 
@@ -71,8 +72,14 @@ def spikes_by_day(conn: sqlite3.Connection, days: int = 14) -> List[dict]:
 
 def recent_spikes(conn: sqlite3.Connection, limit: int = 50) -> List[dict]:
     rows = conn.execute(
-        "SELECT id, ts_utc, peak_db, baseline_db, duration_ms, classification "
+        "SELECT id, ts_utc, status, peak_db, baseline_db, duration_ms, "
+        "envelope, env_hz, env_t0_ms, classification "
         "FROM spike ORDER BY ts_utc DESC LIMIT ?",
         (int(limit),),
     ).fetchall()
-    return [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["envelope"] = json.loads(d["envelope"]) if d["envelope"] else None
+        out.append(d)
+    return out
